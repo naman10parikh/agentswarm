@@ -14,6 +14,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadSwarmConfig } from "../src/loader.js";
+import { isDoneSignal } from "../src/vp.js";
 import type { SwarmState, VpState, VpStatus } from "../src/types.js";
 
 // ─── Fixtures ───────────────────────────────────────────────────────────────
@@ -93,10 +94,9 @@ vps:
 
 // ─── Pure state-machine helpers (mirror of ceo.ts logic) ─────────────────────
 //
-// These functions replicate EXACTLY the logic in monitorLoop (ceo.ts lines
-// 184-201 and 211-220) so the tests can exercise it without a tmux process.
-// Any future refactor of ceo.ts that breaks these invariants will break these
-// tests — that is the point.
+// These are copies of the logic in ceo.ts, except the done check, which calls
+// the real isDoneSignal. Breaking ceo.ts does not fail the copies: pnpm eval
+// is what tests the real loop.
 
 /** Returns true when all deps for a VP are in "done" state. */
 function depsReady(vp: VpState, allVps: VpState[]): boolean {
@@ -107,7 +107,7 @@ function depsReady(vp: VpState, allVps: VpState[]): boolean {
 
 /** Returns true when the output includes the canonical done signal. */
 function hasDoneSignal(role: string, output: string): boolean {
-  return output.includes(`${role}: DONE`);
+  return isDoneSignal(output, role);
 }
 
 /** Build a minimal SwarmState from a loaded config (all VPs start pending). */
@@ -237,8 +237,7 @@ describe("Done-signal detection", () => {
     expect(hasDoneSignal("Alpha", "alpha: done")).toBe(false); // wrong case
     expect(hasDoneSignal("Alpha", "Alpha is DONE")).toBe(false); // wrong format
     expect(hasDoneSignal("Beta", "Alpha: DONE")).toBe(false); // wrong role
-    // Note: "Alpha: DONE!" DOES match because includes() is a substring check —
-    // this reflects ceo.ts real behaviour (output.includes(`${Role}: DONE`))
+    // "Alpha: DONE!" matches: the real rule allows one final full stop or exclamation mark.
     expect(hasDoneSignal("Alpha", "Alpha: DONE!")).toBe(true);
   });
 

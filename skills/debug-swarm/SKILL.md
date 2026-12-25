@@ -45,7 +45,7 @@ fewer done than expected.
 agentswarm status <session>                 # per-VP RUNNING/IDLE/DONE summary
 cat /tmp/agentswarm-<session>-status.json   # machine-readable state (public API)
 tmux capture-pane -t <session> -p | tail -30 # raw tail of the focused pane
-agentswarm log --limit 20                    # was the last run ok or error?
+agentswarm log --limit 20                    # was the last run ok or error? a max_runtime timeout also logs ok
 agentswarm memory-search "never finishes"    # a fix this repository already learned (MCP: memory_search)
 ```
 

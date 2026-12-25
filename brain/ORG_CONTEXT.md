@@ -41,7 +41,7 @@ harness is how the repo evolves. Same formula as every Energy harness, different
 
 ## Source
 
-Canonical operating brief: `CLAUDE.md`. Repo conventions: `AGENTS.md`. See [[MOC - agentswarm]]
+Canonical instructions: `AGENTS.md`. Claude Code specifics: `CLAUDE.md`. See [[MOC - agentswarm]]
 for the full navigation graph.
 
 ## Related notes

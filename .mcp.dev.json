@@ -17,16 +17,6 @@
         "@upstash/context7-mcp"
       ]
     },
-    "memory": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-memory"
-      ],
-      "env": {
-        "MEMORY_FILE_PATH": "./memory/MEMORY.md"
-      }
-    },
     "obsidian": {
       "command": "npx",
       "args": [

@@ -51,5 +51,5 @@ pnpm lint    # tsc --noEmit
 
 - **Full `swarm.yaml` reference + command table:** `README.md`
 - **Repo conventions + directory map + invariants:** `AGENTS.md`
-- **Agent operating brief + harness-component map:** `CLAUDE.md`
+- **What is specific to Claude Code (hooks, sub-agents, MCP, rules, plugin):** `CLAUDE.md`
 - **Knowledge-graph hub for all docs:** `brain/MOC - agentswarm.md`

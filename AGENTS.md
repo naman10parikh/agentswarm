@@ -18,17 +18,17 @@ when a goal splits into parts with a clear order: research before writing, writi
 | --- | --- |
 | `agentswarm validate <swarm.yaml>` | check a config: required sections, unique roles, every `depends_on` names a real role |
 | `agentswarm run --dry <swarm.yaml>` | print the plan (panes, models, dependencies) without opening tmux |
-| `agentswarm run <swarm.yaml>` | deploy the swarm and run the CEO loop until every role is done or `max_runtime` ends it |
+| `agentswarm run <swarm.yaml>` | deploy the swarm and run the CEO loop until every role is done or `max_runtime` ends it; it exits 0 in both cases, so read `agentswarm status <session>` before you call it done |
 | `agentswarm status <session>` | each role's status, from `/tmp/agentswarm-<session>-status.json` |
 | `agentswarm stop <session>` | end the swarm's tmux session |
-| `agentswarm list` | running swarm sessions |
+| `agentswarm list` | running tmux sessions whose name starts with `swarm`; a swarm with another session name is not shown |
 | `agentswarm memory-search "<query>"` | BM25 search over this repository's memory and docs |
 | `agentswarm log` | the append-only run log, one line per command (`logs/runs.jsonl`) |
 | `agentswarm sandbox-run <swarm.yaml>` | validate an untrusted config inside an E2B microVM (needs `E2B_API_KEY`) |
 | `agentswarm --help` · `agentswarm --version` | help and version |
 
-`agentswarm-sh` is the same CLI in bash with no build step (it needs python3 and PyYAML). It adds
-`agentswarm-sh init`, which writes a starter `swarm.yaml`. Like `agentswarm`, it waits on `depends_on` and passes
+`agentswarm-sh` is the CLI in bash with no build step (it needs python3 and PyYAML). It has no `memory-search`, `log`
+or `sandbox-run`. It adds `agentswarm-sh init`, which writes a starter `swarm.yaml`. Like `agentswarm`, it waits on `depends_on` and passes
 each role's `model` to its agent.
 
 **MCP server** (`agentswarm-mcp`, stdio, 3 tools): `validate_swarm` checks a config, `swarm_status` reads a running
@@ -41,19 +41,57 @@ follows it to done; `debug-swarm` finds why a swarm is stuck.
 **Sub-agents** ([.claude/agents/](.claude/agents/)): `swarm-designer` writes and validates a config for a goal;
 `swarm-doctor` diagnoses a stuck swarm, read-only.
 
+## Build / test / run
+
+```bash
+pnpm install        # deps (chalk, commander, yaml, e2b)
+pnpm build          # tsc → dist/   (REQUIRED before the TS bin works)
+pnpm test           # vitest run    (loader, orchestration, memory, run log, signal and quoting)
+pnpm eval           # surfaces + golden swarms on a private tmux server, pass^3 (needs tmux and python3)
+pnpm lint           # tsc --noEmit
+
+node dist/ceo.js --help            # TypeScript CLI (after build)
+bash src/cli.sh validate examples/content-swarm.yaml   # Bash CLI (no build)
+```
+
+Anything touching `src/` must keep `pnpm build` (0 TS errors), `pnpm test` and `pnpm eval` green.
+CI (`.github/workflows/ci.yml`) enforces all three on every push to `main` and every PR into it. A push to another
+branch runs nothing. Pushing a `v*` tag publishes a public GitHub release (`.github/workflows/release.yml`) with no
+test step, so push a tag only when the maintainer asks for a release.
+
+Gotchas:
+
+- `pnpm eval` runs the compiled `dist/` and builds it only when `dist/ceo.js` is missing. Run `pnpm build` after every
+  `src/` edit, or the eval tests your old code.
+- Without PyYAML, the bash runner tasks print `SKIP` and the eval can still pass. A `SKIP` is not proof that the bash
+  path works.
+- `AG_EVAL_K=1 pnpm eval` runs one round while you iterate. Work is done only after the default three rounds pass.
+- `test/orchestration.test.ts` keeps its own copy of the dependency gate and the status builder, so it stays green if
+  `src/ceo.ts` breaks. For a change to the deploy, poll or status loop, the proof is `pnpm eval`.
+
 ## What not to do
 
 - Never put a role's prompt into a shell string unquoted: it reaches the pane's shell. `src/vp.ts` single-quotes it;
   keep every launch going through `vpLaunchCommand`.
-- Never mark a role done on anything but a line that is exactly `{Role}: DONE`. The pane also shows the prompt, and
+- Never mark a role done on anything but its own signal line (invariant 2 below). The pane also shows the prompt, and
   the prompt names the signal.
 - Never assume a tmux numbering: the person's tmux may count windows and panes from 1. The swarm session sets its own
   to 0.
 - Never `tmux kill-server` or `tmux select-pane` (without `-T`) outside a private `-L` server: the first ends every
-  swarm, the second steals the person's focus. The plugin's `swarm-guard` hook blocks both.
-- Never test a swarm in the person's own tmux: `pnpm eval` runs every swarm on a private server with stand-in agents.
+  swarm, the second steals the person's focus. The plugin's `swarm-guard` hook blocks both, but only where the plugin is installed: `.claude/settings.json` does not load it, so in a plain clone nothing stops you.
+- Never test with a real `agentswarm run`: it starts real agents in the person's own tmux. `pnpm eval` runs every swarm
+  on a private server with stand-in agents.
 - Never commit a key, a home path or a run log (`logs/`, `.claude/audit.jsonl`).
 - Never merge a change that fails `pnpm test` or `pnpm eval`.
+
+## Harness
+
+The harness for work on this repository is in `.claude/`. `rules/core.md` is binding and loads in every Claude Code
+session; the other rules load only for the files their `paths:` line names. An agent that does not load rules by itself
+should read `.claude/rules/core.md` first.
+
+Smaller models: before you edit, read the four files in `.claude/rules/steps/`. They do not load by themselves. Do not
+edit `.claude/settings.json` to get them.
 
 ## Directory map (the whole repo)
 
@@ -61,7 +99,7 @@ follows it to done; `debug-swarm` finds why a swarm is stuck.
 src/                  # PRODUCT source — the CLI itself
   ceo.ts              #   TypeScript CEO orchestrator (commander-based, bin `agentswarm`)
   vp.ts               #   how a role starts (quoted prompt) and when it is done (exact signal line)
-  loader.ts           #   swarm.yaml parser + Zod-style schema validation (unit-tested)
+  loader.ts           #   swarm.yaml parser + hand-written validation, no schema library (unit-tested)
   tmux.ts             #   tmux session/pane primitives (create, send-keys, capture)
   mcp-server.ts       #   the `agentswarm-mcp` stdio server (validate_swarm, swarm_status, memory_search)
   memory-search.ts    #   BM25 index over memory/, brain/ and the top-level docs
@@ -82,9 +120,14 @@ hooks/                # the plugin's hooks (swarm-guard.mjs, hooks.json)
 identity/             # Agent identity: SOUL.md, BRAND.md, HEARTBEAT.md, MEMORY.md
 memory/               # Long-term memory: MEMORY.md (index) + LEARNINGS.md + daily/topics/archive
 brain/                # Obsidian knowledge graph: MOC + ORG_CONTEXT + ORG_MEMORY (navigation layer)
-.claude/              # Active harness: rules/, skills/, hooks/, agents/ (subagents), commands/
+.claude/              # Active harness: rules/, skills/, hooks/, agents/ (subagents)
+archive/              # Retired files, kept for history; the old harness is in 2026-12-25-lean-harness/
 .claude-plugin/       # Claude Code plugin manifest and one-plugin marketplace
-.github/              # CI (build, test, eval on push/PR) and the nightly improvement loop
+.github/              # CI (build, test, eval), the nightly improvement loop, and the release on a v* tag
+docs/                 # How it works (README.md) and the site page (index.html)
+assets/               # Banner, demo and social images
+tools/                # README only
+MAINTAINER-PROMPTS/   # README only
 install.sh            # Installs the bash CLI into ~/.local/bin
 ```
 
@@ -104,7 +147,7 @@ CEO (the `agentswarm run` process)  ──reads──▶  swarm.yaml
    │     • otherwise                                             → status: running
    │  honors depends_on: a VP is only deployed once all its deps are done
    │  writes /tmp/agentswarm-{session}-status.json every cycle
-   └──auto-shuts-down after max_runtime minutes
+   └──stops watching after max_runtime minutes; the tmux session and its agents keep running until `agentswarm stop <session>`
 ```
 
 ### swarm.yaml is the contract
@@ -116,7 +159,7 @@ and an annotated example live in `README.md` and `examples/`.
 ### Invariants every agent working here must preserve
 
 1. **Role names are unique** across a swarm (the loader rejects duplicates).
-2. **Completion is signal-based:** a VP is "done" when a line of its pane output is exactly `{Role}: DONE`. Do not
+2. **Completion is signal-based:** a VP is "done" when a line of its pane output is only `{Role}: DONE`. Symbols before it (Claude Code's bullet) and one final `.` or `!` are allowed, as in `isDoneSignal`. Do not
    infer completion from anything else.
 3. **`depends_on` gates deployment**, not just reporting: a VP must not be spawned before its dependencies report
    done.
@@ -130,22 +173,6 @@ and an annotated example live in `README.md` and `examples/`.
    the `{ timestamp, session, vps: [{ role, pane, status }] }` contract without a CHANGELOG note.
 7. **A prompt is text, never shell.** Both implementations pass it to `claude` as one single-quoted argument.
 
-## Build / test / run
-
-```bash
-pnpm install        # deps (chalk, commander, yaml, e2b)
-pnpm build          # tsc → dist/   (REQUIRED before the TS bin works)
-pnpm test           # vitest run    (loader, orchestration, memory, run log, signal and quoting)
-pnpm eval           # surfaces + golden swarms on a private tmux server, pass^3 (needs tmux and python3)
-pnpm lint           # tsc --noEmit
-
-node dist/ceo.js --help            # TypeScript CLI (after build)
-bash src/cli.sh validate examples/content-swarm.yaml   # Bash CLI (no build)
-```
-
-Anything touching `src/` must keep `pnpm build` (0 TS errors), `pnpm test` and `pnpm eval` green.
-CI (`.github/workflows/ci.yml`) enforces all three on every push and PR.
-
 ## Commit convention
 
 This repo follows Conventional Commits, plus three harness-granularity scopes so git snap-back
@@ -158,9 +185,8 @@ works at every level:
 
 ## Operating model
 
-Act, then test as a user: "it compiles" means nothing. Run the CLI against `examples/` and read the output. When
-you fix an error, add it to `memory/LEARNINGS.md` as what broke, the root cause and the rule. Inherited rules in
-`.claude/rules/` are glob-loaded every session and are binding.
+After the build, tests and eval pass, run the command you changed and read its output. For `run`, use only `run --dry`,
+against `examples/`.
 
 ## See also
 

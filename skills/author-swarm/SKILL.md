@@ -8,8 +8,10 @@ trigger: write a swarm | author a swarm.yaml | run a swarm | parallelize across 
 
 This skill is agentswarm's core authoring task: take a goal that has several pieces of work
 and express it as a `swarm.yaml` that the CEO orchestrator can deploy. The output is a
-declarative file — one CEO in pane 0, N VPs in panes 1..N, each with its own model tier and
-dependency edges.
+declarative file: N VPs, one tmux pane each, each with its own model tier and dependency edges.
+The CEO is the `agentswarm run` process. It has no pane and runs no model. `ceo.prompt` is
+required, but no agent ever reads it, so put a final merge step in a last VP that depends on the
+others.
 
 ## Trigger
 
@@ -31,8 +33,8 @@ request to "run a swarm" / "set up the VPs".
    CEO treats as completion. No signal = the VP is never marked done (it will go idle and
    eventually hit `max_runtime`).
 4. **Set the swarm-level knobs.** `name`, `session` (tmux session name), `poll_interval`
-   (seconds between CEO checks — 60–120 is typical), `max_runtime` (minutes before
-   auto-shutdown), `idle_timeout` (seconds of no output before a pane is flagged idle).
+   (seconds between CEO checks — 60–120 is typical), `max_runtime` (minutes until
+   the CEO stops watching; the agents keep running until `agentswarm stop`), `idle_timeout` (seconds of no output before a pane is flagged idle).
 5. **List advisory `outputs`** per VP (the files it produces). These document intent; they do
    not gate anything.
 6. **Validate before deploying.** Run `agentswarm validate <file>` (or the MCP
