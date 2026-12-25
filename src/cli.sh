@@ -56,6 +56,8 @@ cmd_run() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --dry|--dry-run) dry_run=true; shift ;;
+      # A mistyped --dry must stop here: dropping it would deploy for real.
+      -*) echo -e "${RED}Error: unknown option: $1${NC}"; echo "Usage: agentswarm run [--dry] <config.yaml>"; exit 1 ;;
       *) config_file="$1"; shift ;;
     esac
   done

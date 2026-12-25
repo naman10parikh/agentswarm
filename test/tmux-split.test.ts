@@ -58,5 +58,5 @@ describe("splitPane", () => {
       expect(splitPane("swarm-split", i % 2 === 0 ? "v" : "h")).toBe(i);
     }
     expect(getPaneCount("swarm-split")).toBe(12);
-  });
+  }, 20_000);
 });

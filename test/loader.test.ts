@@ -85,6 +85,15 @@ vps:
 });
 
 describe("loadSwarmConfig — validation errors", () => {
+  it("rejects a session name that tmux or the status file cannot use", () => {
+    for (const session of ["swarm-v1.2", "team:content", "team/content"]) {
+      const bad = VALID.replace("session: swarm-my", `session: ${session}`);
+      expect(() => loadSwarmConfig(write("session-name.yaml", bad))).toThrow(
+        /swarm\.session must not contain a dot/,
+      );
+    }
+  });
+
   it("rejects a config missing the swarm section", () => {
     const bad = `ceo:\n  prompt: hi\nvps:\n  - role: A\n    prompt: x\n`;
     expect(() => loadSwarmConfig(write("no-swarm.yaml", bad))).toThrow(
@@ -92,9 +101,31 @@ describe("loadSwarmConfig — validation errors", () => {
     );
   });
 
+  it("rejects roles that wait on each other in a circle, and a role that waits on itself", () => {
+    const circle = VALID.replace("    model: sonnet\n", "    model: sonnet\n    depends_on: [VP Beta]\n");
+    expect(() => loadSwarmConfig(write("circle.yaml", circle))).toThrow(
+      /can never start: VP Alpha, VP Beta/,
+    );
+    const self = VALID.replace("      - VP Alpha", "      - VP Beta");
+    expect(() => loadSwarmConfig(write("self.yaml", self))).toThrow(
+      /can never start: VP Beta/,
+    );
+  });
+
   it("rejects a config missing the ceo section", () => {
     const bad = `swarm:\n  name: n\n  session: s\nvps:\n  - role: A\n    prompt: x\n`;
     expect(() => loadSwarmConfig(write("no-ceo.yaml", bad))).toThrow(/ceo/);
+  });
+
+  it("rejects a time setting that is not a number", () => {
+    const runtime = VALID.replace("max_runtime: 90", "max_runtime: 2h");
+    expect(() => loadSwarmConfig(write("runtime.yaml", runtime))).toThrow(
+      /swarm\.max_runtime must be a number/,
+    );
+    const poll = VALID.replace("poll_interval: 60", "poll_interval: 2m");
+    expect(() => loadSwarmConfig(write("poll.yaml", poll))).toThrow(
+      /swarm\.poll_interval must be a number/,
+    );
   });
 
   it("rejects duplicate VP role names", () => {
