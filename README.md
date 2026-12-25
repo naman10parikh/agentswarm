@@ -90,7 +90,7 @@ Codex, Cursor, OpenCode, GitHub Copilot and other agents read [AGENTS.md](AGENTS
 
 ## Quick start
 
-You need Node 18 or newer and tmux.
+You need Node 18 or newer, tmux, and Claude Code (`claude`) on your PATH. Each agent starts with `--dangerously-skip-permissions`, so it never asks before it acts. Run only a `swarm.yaml` you have read.
 
 ```bash
 # Run it straight from GitHub, nothing installed
@@ -165,7 +165,7 @@ swarm:
   name: my-swarm # Human-readable name
   session: swarm-my # tmux session name
   poll_interval: 120 # Seconds between CEO status checks
-  max_runtime: 180 # Minutes before auto-shutdown
+  max_runtime: 180 # Minutes until the CEO stops watching; the agents keep running until `agentswarm stop <session>`
   idle_timeout: 300 # Seconds of no output ⇒ pane marked idle
 
 ceo:
@@ -177,11 +177,11 @@ ceo:
 
 vps:
   - role: VP Research # Unique role name
-    pane: 1 # Pane number
+    pane: 1 # Shown in the plan only; the real tmux panes count from 0, in file order
     prompt: |
       Do research. Say "VP Research: DONE" when finished.
     model: sonnet # Passed to claude as --model; leave it out for Claude Code's default
-    workdir: .
+    workdir: . # Not used yet: every VP starts in the folder where you ran agentswarm
     depends_on: [] # Roles that must finish before this VP starts
     outputs: # Files this VP produces (advisory)
       - research/output.md
@@ -213,7 +213,7 @@ Rules:
 
 ### Status monitoring
 
-agentswarm tracks each VP as `RUNNING ▶`, `IDLE ⏸` (no output past `idle_timeout`), or `DONE ✓`. Status is also
+agentswarm tracks each VP as `PENDING ○` (waiting on `depends_on`), `RUNNING ▶`, `IDLE ⏸` (no output past `idle_timeout`), or `DONE ✓`. `pane` in the status file counts from 0 and is not the `pane` number in `swarm.yaml`. Status is also
 written to `/tmp/agentswarm-{session}-status.json` for programmatic access:
 
 ```json
@@ -221,8 +221,8 @@ written to `/tmp/agentswarm-{session}-status.json` for programmatic access:
   "timestamp": "2026-03-17T14:30:00Z",
   "session": "swarm-content",
   "vps": [
-    { "role": "VP Research", "pane": 1, "status": "done" },
-    { "role": "VP Writer", "pane": 2, "status": "running" }
+    { "role": "VP Research", "pane": 0, "status": "done" },
+    { "role": "VP Writer", "pane": 1, "status": "running" }
   ]
 }
 ```
@@ -242,7 +242,7 @@ pnpm test         # vitest: loader, orchestration, memory, run log, signal and q
 pnpm eval         # every surface, then golden swarms on a private tmux server with stand-in agents, pass^3
 ```
 
-The golden swarms never touch your own tmux and never call a model. CI runs both on every push and pull request.
+The golden swarms never touch your own tmux and never call a model. CI runs both on every push to `main` and every pull request into it.
 
 ### See also
 

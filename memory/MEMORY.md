@@ -13,8 +13,8 @@
 
 ## Key Patterns
 
-- Fractal delegation: one CEO (pane 0) + N VPs (panes 1..N), each VP in its own pane with its own
-  model tier (opus strategic / sonnet implementation / haiku simple).
+- One CEO (the `agentswarm run` process, no pane, no model) + N VPs in panes 0..N-1, each with its own
+  model (common split: opus strategic / sonnet implementation / haiku simple).
 - `swarm.yaml` is the single declarative contract: `swarm` settings, `ceo` def, `vps[]` list.
 - Status is mirrored to `/tmp/agentswarm-{session}-status.json` as a programmatic public API.
 

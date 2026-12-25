@@ -37,10 +37,7 @@
       "triggers": ["swarm stuck", "VP idle", "never finishes", "dependency deadlock", "DONE not detected", "swarm timed out"]
     }
   ],
-  "commands": [
-    { "name": "validate", "path": ".claude/commands/validate.md", "description": "Validate the agentswarm setup / a swarm.yaml config." },
-    { "name": "status", "path": ".claude/commands/status.md", "description": "Show the status of a running swarm or the repo." }
-  ],
+  "commands": [],
   "hooks": [
     {
       "event": "PreToolUse",
@@ -50,7 +47,7 @@
     },
     {
       "event": "PreToolUse",
-      "matcher": "Read|Edit|Write|Bash",
+      "matcher": "Read|Edit|Write|Bash|Grep|NotebookEdit",
       "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-secrets.cjs\"",
       "description": "Block reads/edits/writes that would expose .env / credential files."
     },
@@ -80,5 +77,5 @@
       }
     ]
   },
-  "install_instructions": "1. Build the package: pnpm build (produces dist/mcp-server.js).\n2. Add this plugin to Claude Code: Settings → Plugins → Add local plugin → select this directory.\n3. The agentswarm MCP tools (validate_swarm, swarm_status, memory_search), the author-swarm/debug-swarm skills, and the safety hooks are now available in any Claude Code session."
+  "install_instructions": "1. Build the package: pnpm build (produces dist/mcp-server.js).\n2. Add this plugin to Claude Code: Settings → Plugins → Add local plugin → select this directory.\n3. The agentswarm MCP tools (validate_swarm, swarm_status, memory_search), the author-swarm/debug-swarm skills, and the swarm-guard hook are now available in any Claude Code session. The two guards in .claude/hooks/ run only inside this repository."
 }

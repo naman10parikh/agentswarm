@@ -7,7 +7,7 @@ What Hive checks, how often, and what it does when something is off.
 | Check | Frequency | Where it runs | Action on anomaly |
 | --- | --- | --- | --- |
 | VP status (running, idle, pending, done) | every `poll_interval` of a running swarm | the CEO loop (`agentswarm run`) | mark a VP idle after `idle_timeout`; deploy a pending VP the moment its dependencies are done |
-| Run time | every poll | the CEO loop | stop the swarm at `max_runtime` |
+| Run time | every poll | the CEO loop | stop watching at `max_runtime`; the agents keep running until `agentswarm stop <session>` |
 | Tests and evals | every push and pull request | `.github/workflows/ci.yml` | the run turns red and the change is not merged |
 | Improvement loop | nightly, 09:41 UTC, or on demand | `.github/workflows/improve.yml` | writes a proposal; a failing eval turns the run red |
 | Memory budget | each improvement run | `scripts/improve.mjs` | propose moving detail out of `memory/MEMORY.md` when it passes 2,000 tokens |

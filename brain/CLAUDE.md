@@ -14,10 +14,8 @@ Navigation note for the repo's agent operating brief. **Source of truth:** [`CLA
 
 ## Summary
 
-The operating brief: what agentswarm is (the CEO layer for agent swarms), the harness-component
-map (identity/memory/brain/skills/hooks/eval), the build+test commands, the operating model
-("co-founder, act don't ask"), and the commit convention (`feat(skill|employee|company):`).
-Read it at the start of every session. The dirs it references are mapped in detail in [[AGENTS]].
+What is specific to Claude Code here: hooks, sub-agents, skills, MCP, rules and the plugin. It imports
+[[AGENTS]], which holds the commands, the directory map, the invariants and the commit convention.
 
 ## Related notes
 

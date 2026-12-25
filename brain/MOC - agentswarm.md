@@ -16,8 +16,8 @@ Every doc family is linked below — navigate from here, don't hunt the tree.
 
 ## Doc spine (agent operating contract)
 
-- [[CLAUDE]] — agent operating brief: what-it-is + harness-component map + build/test + commits
-- [[AGENTS]] — this repo's orchestration conventions, directory map, and invariants
+- [[CLAUDE]] — what is specific to Claude Code: hooks, sub-agents, MCP, rules, plugin
+- [[AGENTS]] — what-it-is, build/test, what not to do, directory map, invariants, and commits
 - [[CONTEXT]] — current state + what's next + pointers to deeper docs
 - [[README]] — human/OSS front door: install, the CEO pattern, full `swarm.yaml` reference
 - [[QUICKSTART]] — install + build + run commands, inline
@@ -56,12 +56,13 @@ Every doc family is linked below — navigate from here, don't hunt the tree.
 | `test/`              | Vitest unit tests (loader + validation paths)                              |
 | `eval/`              | Harness eval + observer (self-improvement scoring)                         |
 | `scripts/`           | Inherited Energy harness scripts (budget, memory, auto-switch, doc-health) |
-| `skills/`            | Product-side harness skills (active set mirrored in `.claude/skills`)       |
-| `hooks/`             | Product-side harness hooks (active set mirrored in `.claude/hooks`)         |
+| `skills/`            | agentswarm's own skills (author-swarm, run-swarm, debug-swarm)             |
+| `hooks/`             | The plugin's hooks (`swarm-guard.mjs`, `hooks.json`)                       |
 | `tools/`             | Product-side harness tool integrations                                     |
 | `identity/`          | Agent identity — `SOUL.md`, `BRAND.md`, `HEARTBEAT.md`, `MEMORY.md`         |
 | `memory/`            | Long-term memory — `MEMORY.md` index, `LEARNINGS.md`, `daily/topics/archive/maintainer-prompts/` |
 | `brain/`             | Obsidian knowledge graph — this MOC + `ORG_CONTEXT` + `ORG_MEMORY`          |
 | `MAINTAINER-PROMPTS/`| Root-level directive log (public-safe)                                     |
-| `.claude/`           | Active harness — `rules/`, `skills/`, `hooks/`, `agents/`, `commands/`      |
+| `.claude/`           | Active harness — `rules/`, `skills/`, `hooks/`, `agents/`                  |
+| `archive/`           | Retired files; the old harness is in `2026-12-25-lean-harness/`            |
 | `.github/`           | CI workflow                                                                |
