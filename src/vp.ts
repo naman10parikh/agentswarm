@@ -20,7 +20,9 @@ export function shellQuote(text: string): string {
 export function vpLaunchCommand(prompt: string, model?: string): string {
   const oneLine = prompt.replace(/\s*\n\s*/g, " ").trim();
   const modelFlag = model ? `--model ${shellQuote(model)} ` : "";
-  return `claude --dangerously-skip-permissions ${modelFlag}${shellQuote(oneLine)}`;
+  // `--` ends the options: without it, claude reads a prompt that starts with a dash (a bullet list) as an option.
+  const endOfOptions = oneLine.startsWith("-") ? "-- " : "";
+  return `claude --dangerously-skip-permissions ${modelFlag}${endOfOptions}${shellQuote(oneLine)}`;
 }
 
 /**

@@ -109,12 +109,12 @@ for vp in vps:
 
     # Create the pane (split from pane 0)
     if [ "$i" -gt 0 ]; then
-      tmux split-window -t "${session}:0" -h 2>/dev/null || \
-      tmux split-window -t "${session}:0" -v 2>/dev/null || true
+      tmux split-window -t "=${session}:0" -h 2>/dev/null || \
+      tmux split-window -t "=${session}:0" -v 2>/dev/null || true
     fi
 
     # Tile the layout evenly
-    tmux select-layout -t "${session}:0" tiled 2>/dev/null || true
+    tmux select-layout -t "=${session}:0" tiled 2>/dev/null || true
 
     # Status reads pane i, the pane VP i's launch command is sent to below.
     vp_specs+=("${role}:${i}")
@@ -140,6 +140,8 @@ for vp in vps:
     # Control characters become spaces: typed into the pane, Ctrl-C would drop the quoted line and run what follows.
     local quoted_prompt model_flag=""
     quoted_prompt="'$(printf '%s' "$prompt" | tr '\001-\037\177' ' ' | sed "s/'/'\\\\''/g")'"
+    # `--` ends the options: without it, claude reads a prompt that starts with a dash (a bullet list) as an option.
+    case "$prompt" in -*) quoted_prompt="-- ${quoted_prompt}" ;; esac
     if [ -n "$model" ]; then
       model_flag="--model '$(printf '%s' "$model" | tr '\001-\037\177' ' ' | sed "s/'/'\\\\''/g")' "
     fi
@@ -147,7 +149,8 @@ for vp in vps:
     deps_list+=("$deps")
 
     if [ -z "$deps" ]; then
-      tmux send-keys -t "${session}:0.${i}" "${launch_cmds[$i]}" Enter
+      # The `=` asks tmux for this exact name, so a stopped swarm never types into a session with a longer name.
+      tmux send-keys -t "=${session}:0.${i}" "${launch_cmds[$i]}" Enter
       started+=(1)
       log "  Deployed to pane ${i}: ${role}"
       sleep 1  # Brief pause between deployments
@@ -165,7 +168,11 @@ for vp in vps:
   # ─── Monitoring loop ───
   local start_time
   start_time=$(date +%s)
-  local max_seconds=$((max_runtime * 60))
+  AGENTSWARM_NAME="$swarm_name" AGENTSWARM_POLLS=0 AGENTSWARM_STARTED="$start_time"
+  # Both may hold a fraction, such as 1.5, which bash arithmetic and [ -gt ] cannot read.
+  local max_seconds
+  max_seconds=$(LC_ALL=C awk -v m="$max_runtime" 'BEGIN { printf "%d", m * 60 }')
+  idle_timeout=${idle_timeout%.*}
   local status_file="/tmp/agentswarm-${session}-status.json"
   # A name can be used again after a stop; the server's pid with the session id cannot.
   local own_session
@@ -186,12 +193,14 @@ for vp in vps:
       exit 1
     fi
 
+    AGENTSWARM_POLLS=$((AGENTSWARM_POLLS + 1))
+
     # Start each waiting VP once every role in its depends_on is done. Roles still waiting show as PENDING.
     AGENTSWARM_WAITING=""
     for (( i=0; i<vp_count; i++ )); do
       [ "${started[$i]}" = "1" ] && continue
       if deps_done "$session" "${deps_list[$i]}" "${vp_specs[@]}"; then
-        tmux send-keys -t "${session}:0.${i}" "${launch_cmds[$i]}" Enter
+        tmux send-keys -t "=${session}:0.${i}" "${launch_cmds[$i]}" Enter
         started[$i]=1
         log "  Deployed to pane ${i}: ${vp_specs[$i]%:*} (its depends_on are done)"
       else

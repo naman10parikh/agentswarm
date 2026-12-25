@@ -6,28 +6,29 @@ parse_yaml_value() {
   local file="$1" key="$2" default="${3:-}"
   python3 -c "
 import yaml, sys
+file, key, default = sys.argv[1:]  # passed as arguments, so a quote in a path is never read as Python
 try:
-    with open('$file') as f: d = yaml.safe_load(f)
-    keys = '$key'.split('.')
+    with open(file) as f: d = yaml.safe_load(f)
+    keys = key.split('.')
     v = d
     for k in keys:
         if isinstance(v, list):
             v = v[int(k)]
         else:
             v = v[k]
-    print(v if v is not None else '$default')
+    print(v if v is not None else default)
 except Exception:
-    print('$default')
-" 2>/dev/null
+    print(default)
+" "$file" "$key" "$default" 2>/dev/null
 }
 
 parse_yaml_list_len() {
   local file="$1" key="$2"
   python3 -c "
-import yaml
+import yaml, sys
 try:
-    with open('$file') as f: d = yaml.safe_load(f)
-    keys = '$key'.split('.')
+    with open(sys.argv[1]) as f: d = yaml.safe_load(f)
+    keys = sys.argv[2].split('.')
     v = d
     for k in keys:
         if isinstance(v, list):
@@ -37,15 +38,15 @@ try:
     print(len(v) if isinstance(v, list) else 0)
 except Exception:
     print(0)
-" 2>/dev/null
+" "$file" "$key" 2>/dev/null
 }
 
 # Full VP extraction: returns JSON array of VPs
 parse_vps_json() {
   local file="$1"
   python3 -c "
-import yaml, json
-with open('$file') as f: d = yaml.safe_load(f)
+import yaml, json, sys
+with open(sys.argv[1]) as f: d = yaml.safe_load(f)
 vps = d.get('vps', [])
 result = []
 for i, vp in enumerate(vps):
@@ -56,11 +57,11 @@ for i, vp in enumerate(vps):
         'prompt': vp.get('prompt', '').strip(),
         'model': vp.get('model') or '',
         'workdir': vp.get('workdir', '.'),
-        'depends_on': vp.get('depends_on', []),
+        'depends_on': vp.get('depends_on') or [],
         'outputs': vp.get('outputs', []),
     })
 print(json.dumps(result))
-" 2>/dev/null
+" "$file" 2>/dev/null
 }
 
 # Validate a swarm.yaml file
@@ -83,12 +84,23 @@ validate_yaml() {
   valid=$(python3 -c "
 import yaml, sys, json
 try:
-    with open('$file') as f: d = yaml.safe_load(f)
+    with open(sys.argv[1]) as f: d = yaml.safe_load(f)
     errors = []
     if 'swarm' not in d: errors.append('Missing top-level \"swarm\" key')
     else:
         if 'name' not in d['swarm']: errors.append('swarm.name is required')
+        # The same rules as loader.ts: tmux runs #(...) in a name, and renames a session that holds . or :
+        session = str(d['swarm'].get('session'))
         if 'session' not in d['swarm']: errors.append('swarm.session is required')
+        elif any(c in session for c in ('\"', '\$', '\`', '\\\\', '#(', '#{')):
+            errors.append('swarm.session must not contain \", \$, \`, \\\\, #( or #{')
+        elif any(c in session for c in '.:/'):
+            errors.append('swarm.session must not contain a dot, a colon or a slash')
+        import re
+        for key in ('poll_interval', 'max_runtime', 'idle_timeout'):  # max_runtime reaches awk, the others sleep and [ -gt ]
+            value = d['swarm'].get(key)
+            if value is not None and not (re.fullmatch('[0-9]+([.][0-9]+)?', str(value)) and float(value) > 0):
+                errors.append(f'swarm.{key} must be a number above 0, with no unit')
     if 'ceo' not in d: errors.append('Missing \"ceo\" key')
     else:
         if 'prompt' not in d['ceo']: errors.append('ceo.prompt is required')
@@ -101,10 +113,19 @@ try:
             if 'role' not in vp: errors.append(f'vps[{i}].role is required')
             elif vp['role'] in roles: errors.append(f'Duplicate role: {vp[\"role\"]}')
             else: roles.add(vp['role'])
-            if 'prompt' not in vp: errors.append(f'vps[{i}].prompt is required')
-            for dep in vp.get('depends_on', []):
+            if not vp.get('prompt') or not isinstance(vp['prompt'], str): errors.append(f'vps[{i}].prompt is required, as text')
+            for dep in vp.get('depends_on') or []:
                 if dep not in [v.get('role') for v in d['vps']]:  # a forward reference is fine, a missing role is not
                     errors.append(f'{vp.get(\"role\")} depends_on \"{dep}\" which is not a defined role')
+    if not errors:
+        # Take out every role that can start until no more can: the roles left over wait on each other (as in loader.ts).
+        waiting = {vp['role']: vp.get('depends_on') or [] for vp in d['vps']}
+        ready = True
+        while ready:
+            ready = [role for role, deps in waiting.items() if not any(dep in waiting for dep in deps)]
+            for role in ready: del waiting[role]
+        if waiting:
+            errors.append('depends_on goes in a circle, so these roles can never start: ' + ', '.join(map(str, waiting)))
     if errors:
         for e in errors: print(f'ERROR: {e}')
         sys.exit(1)
@@ -113,7 +134,7 @@ try:
 except yaml.YAMLError as e:
     print(f'ERROR: Invalid YAML: {e}')
     sys.exit(1)
-" 2>&1)
+" "$file" 2>&1)
 
   echo "$valid"
   [[ "$valid" == "OK" ]]
