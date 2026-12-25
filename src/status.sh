@@ -82,7 +82,7 @@ print_status() {
   local total=${#vp_specs[@]}
 
   for spec in "${vp_specs[@]}"; do
-    local role="${spec%%:*}"
+    local role="${spec%:*}"  # up to the last colon: a role may hold one itself
     local pane="${spec##*:}"
 
     local status_icon status_color status_text
@@ -153,7 +153,7 @@ deps_done() {
     if [ -z "$dep" ]; then continue; fi
     found=false
     for spec in "$@"; do
-      if [ "${spec%%:*}" = "$dep" ]; then
+      if [ "${spec%:*}" = "$dep" ]; then
         found=true
         check_pane_done "$session" "${spec##*:}" "$dep" || return 1
       fi
@@ -173,7 +173,7 @@ write_status_json() {
   local first=true
 
   for spec in "${vp_specs[@]}"; do
-    local role="${spec%%:*}"
+    local role="${spec%:*}"
     local pane="${spec##*:}"
     local status="running"
 

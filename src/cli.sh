@@ -129,7 +129,7 @@ cmd_status() {
   fi
 
   # Check if session exists
-  if ! tmux has-session -t "$session" 2>/dev/null; then
+  if ! tmux has-session -t "=$session" 2>/dev/null; then
     echo -e "${RED}Session '${session}' not found${NC}"
     echo ""
     echo "Running sessions:"
@@ -169,8 +169,9 @@ cmd_stop() {
     exit 1
   fi
 
-  if tmux has-session -t "$session" 2>/dev/null; then
-    tmux kill-session -t "$session"
+  # The `=` asks tmux for this exact name. Without it, "swarm" also matches a running "swarm-content".
+  if tmux has-session -t "=$session" 2>/dev/null; then
+    tmux kill-session -t "=$session"
     echo -e "${GREEN}Stopped session: ${session}${NC}"
     rm -f "/tmp/agentswarm-${session}-status.json"
   else

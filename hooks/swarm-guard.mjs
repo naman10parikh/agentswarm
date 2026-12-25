@@ -5,8 +5,10 @@
 import { readFileSync } from "node:fs";
 
 const RULES = [
-  [/\btmux\s+(?:-\S+\s+)*kill-server\b/, "tmux kill-server would end every running swarm. Stop one swarm with `agentswarm stop <session>`."],
-  [/\btmux\s+(?:-\S+\s+)*select-pane\b(?![^;&|]*\s-T\b)/, "tmux select-pane steals the person's focus. Read a pane with `tmux capture-pane`, drive it with `tmux send-keys -t`."],
+  // `-f <file>` takes a value and still talks to the person's own server; `-L <name>` picks a private one.
+  [/\btmux\s+(?:-f\s+\S+\s+|-\S+\s+)*kill-server\b/, "tmux kill-server would end every running swarm. Stop one swarm with `agentswarm stop <session>`."],
+  // selectp is tmux's alias. A -T counts only in the same command, which ends at a line break unless a \ continues it.
+  [/\btmux\s+(?:-f\s+\S+\s+|-\S+\s+)*(?:select-pane|selectp)\b(?!(?:\\\n|[^;&|\n])*\s-T\b)/, "tmux select-pane steals the person's focus. Read a pane with `tmux capture-pane`, drive it with `tmux send-keys -t`."],
 ];
 
 let call = {};

@@ -84,7 +84,7 @@ for vp in vps:
   fi
 
   # Kill existing session if present
-  tmux kill-session -t "$session" 2>/dev/null || true
+  tmux kill-session -t "=$session" 2>/dev/null || true
 
   # Create tmux session with pane 0 (CEO)
   log "Creating tmux session: ${session}"
@@ -180,9 +180,9 @@ for vp in vps:
       if deps_done "$session" "${deps_list[$i]}" "${vp_specs[@]}"; then
         tmux send-keys -t "${session}:0.${i}" "${launch_cmds[$i]}" Enter
         started[$i]=1
-        log "  Deployed to pane ${i}: ${vp_specs[$i]%%:*} (its depends_on are done)"
+        log "  Deployed to pane ${i}: ${vp_specs[$i]%:*} (its depends_on are done)"
       else
-        AGENTSWARM_WAITING+="${vp_specs[$i]%%:*}"$'\n'
+        AGENTSWARM_WAITING+="${vp_specs[$i]%:*}"$'\n'
       fi
     done
 

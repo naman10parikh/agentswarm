@@ -1,4 +1,5 @@
 import { execSync, exec } from "node:child_process";
+import { shellQuote } from "./vp.js";
 
 function run(cmd: string): string {
   try {
@@ -20,14 +21,15 @@ export function hasTmux(): boolean {
   return run("which tmux") !== "";
 }
 
+// The `=` asks tmux for this exact name. Without it, "swarm" also matches a running "swarm-content".
 export function sessionExists(session: string): boolean {
   return (
-    run(`tmux has-session -t "${session}" 2>/dev/null && echo yes`) === "yes"
+    run(`tmux has-session -t "=${session}" 2>/dev/null && echo yes`) === "yes"
   );
 }
 
 export function killSession(session: string): void {
-  run(`tmux kill-session -t "${session}" 2>/dev/null`);
+  run(`tmux kill-session -t "=${session}" 2>/dev/null`);
 }
 
 export function createSession(session: string, width = 220, height = 55): void {
@@ -67,12 +69,13 @@ export function renamePane(
   paneIndex: number,
   title: string,
 ): void {
-  // Set pane title via escape sequence
-  const esc = `\\033]2;${title}\\033\\\\`;
-  run(`tmux send-keys -t "${session}:0.${paneIndex}" "printf '${esc}'" Enter`);
-  // Also set pane border title if tmux >= 3.2
+  // Set pane title via escape sequence. The title is a role from the swarm file, so it is quoted like a prompt:
+  // neither this shell nor the pane's shell may run any of it.
+  sendKeys(session, paneIndex, `printf '\\033]2;%s\\033\\\\' ${shellQuote(title)}`);
+  // Also set pane border title if tmux >= 3.2. tmux expands this one as a format, where #(...) runs a command and
+  // ## is a plain #.
   run(
-    `tmux select-pane -t "${session}:0.${paneIndex}" -T "${title}" 2>/dev/null`,
+    `tmux select-pane -t "${session}:0.${paneIndex}" -T ${shellQuote(title.replace(/#/g, "##"))} 2>/dev/null`,
   );
 }
 
