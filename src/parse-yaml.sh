@@ -57,7 +57,7 @@ for i, vp in enumerate(vps):
         'prompt': vp.get('prompt', '').strip(),
         'model': vp.get('model') or '',
         'workdir': vp.get('workdir', '.'),
-        'depends_on': vp.get('depends_on') or [],
+        'depends_on': [str(dep) for dep in vp.get('depends_on') or []],  # YAML reads a role such as 1 as a number
         'outputs': vp.get('outputs', []),
     })
 print(json.dumps(result))
