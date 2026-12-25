@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "agentswarm-not-opened-"));
-const session = `swarm.not-opened-${process.pid}`;
+const session = `swarm-not-opened-${process.pid}`;
 
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -16,7 +16,7 @@ afterAll(() => {
 
 describe("a session tmux does not open", () => {
   it("stops the run instead of reporting its VPs as deployed", () => {
-    // A stand-in tmux that knows no session by this name, as tmux answers for a name with a dot.
+    // A stand-in tmux that opens nothing.
     mkdirSync(join(dir, "bin"));
     writeFileSync(join(dir, "bin", "tmux"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
     writeFileSync(
