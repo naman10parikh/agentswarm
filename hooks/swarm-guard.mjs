@@ -9,6 +9,10 @@ const RULES = [
   [/\btmux\s+(?:-f\s+\S+\s+|-\S+\s+)*kill-server\b/, "tmux kill-server would end every running swarm. Stop one swarm with `agentswarm stop <session>`."],
   // selectp is tmux's alias. A -T counts only in the same command, which ends at a line break unless a \ continues it.
   [/\btmux\s+(?:-f\s+\S+\s+|-\S+\s+)*(?:select-pane|selectp)\b(?!(?:\\\n|[^;&|\n])*\s-T\b)/, "tmux select-pane steals the person's focus. Read a pane with `tmux capture-pane`, drive it with `tmux send-keys -t`."],
+  // One tmux call can hold several commands, split by \; or a quoted ;. The same two rules for a later command; a call
+  // that starts with -L or -S names its own server and is left alone.
+  [/\btmux\s+(?:-f\s+\S+\s+|-(?![LS]|f\s)\S+\s+)*(?![-\s])(?:(?:\\\n|[^;&|\n])*(?:\\;|';'|";"))+(?:[ \t]|\\\n)*kill-server\b/, "tmux kill-server would end every running swarm. Stop one swarm with `agentswarm stop <session>`."],
+  [/\btmux\s+(?:-f\s+\S+\s+|-(?![LS]|f\s)\S+\s+)*(?![-\s])(?:(?:\\\n|[^;&|\n])*(?:\\;|';'|";"))+(?:[ \t]|\\\n)*(?:select-pane|selectp)\b(?!(?:\\\n|[^;&|\n])*\s-T\b)/, "tmux select-pane steals the person's focus, also after a \\; in one call. Drive a pane with `tmux send-keys -t`."],
 ];
 
 let call = {};

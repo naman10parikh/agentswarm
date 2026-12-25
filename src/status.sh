@@ -18,7 +18,14 @@ is_waiting() {
 # Returns 0 if done, 1 if still running
 check_pane_done() {
   local session="$1" pane="$2" role="$3"
-  local pattern="${role}: DONE"
+  # The role is matched as plain text, so its regex characters are escaped (the same rule as isDoneSignal in vp.ts).
+  local escaped
+  escaped=$(printf '%s' "$role" | sed 's/[[\\.*^$+?(){|]/\\&/g')
+  local pattern="^[^A-Za-z0-9]*${escaped}: DONE[.!]*[[:space:]]*\$"
+
+  # A role seen done stays done, as in ceo.ts: its line may scroll away before the next poll. Kept in AS_DONE_<pane>.
+  local done_var="AS_DONE_${pane}"
+  if [ -n "${!done_var-}" ]; then return 0; fi
 
   # Capture last 50 lines from the pane
   local output
@@ -26,7 +33,8 @@ check_pane_done() {
 
   # The signal must be a whole line (after a reply bullet, before a full stop): the pane also shows the
   # prompt, which says 'Say "{Role}: DONE" when finished', and that must not count.
-  if printf '%s\n' "$output" | sed -e 's/^[^A-Za-z0-9]*//' -e 's/[.!]*[[:space:]]*$//' | grep -qxF "$pattern"; then
+  if grep -qE "$pattern" <<< "$output"; then
+    printf -v "$done_var" '%s' 1
     return 0  # Done
   fi
   return 1  # Still running

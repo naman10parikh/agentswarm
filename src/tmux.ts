@@ -28,6 +28,14 @@ export function sessionExists(session: string): boolean {
   );
 }
 
+/**
+ * Which session holds this name now: the tmux server's pid and its session id. A name can be used again after a stop,
+ * this pair cannot. "" means tmux did not answer in time; a session that is gone gives any other text.
+ */
+export function sessionId(session: string): string {
+  return run(`tmux display-message -p -t "=${session}:" '#{pid} #{session_id}' 2>/dev/null || echo gone`);
+}
+
 export function killSession(session: string): void {
   run(`tmux kill-session -t "=${session}" 2>/dev/null`);
 }
@@ -61,8 +69,21 @@ export function sendKeys(
   paneIndex: number,
   text: string,
 ): void {
+  // Every byte is typed as a key: Ctrl-C would drop the quoted line and run what follows it, and a tab would start
+  // completion. So control characters become spaces.
+  text = text.replace(/[\x00-\x1f\x7f]+/g, " ");
   // Escape single quotes for tmux
   const escaped = text.replace(/'/g, "'\\''");
+  // tmux refuses a command over 16 KB, so a long text is typed in literal pieces, then Enter. `--` lets a piece start
+  // with a dash. A piece that ends in `;` is escaped, because tmux reads a final `;` as the end of a command.
+  const pieces = text.match(/[\s\S]{1,3000}/gu) ?? [];
+  if (pieces.length > 1) {
+    for (const piece of pieces) {
+      run(`tmux send-keys -t "${session}:0.${paneIndex}" -l -- ${shellQuote(piece.replace(/;$/, "\\;"))}`);
+    }
+    run(`tmux send-keys -t "${session}:0.${paneIndex}" Enter`);
+    return;
+  }
   run(`tmux send-keys -t "${session}:0.${paneIndex}" '${escaped}' Enter`);
 }
 

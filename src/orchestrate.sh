@@ -23,7 +23,8 @@ orchestrate() {
   # Validate config
   log "Validating ${config_file}..."
   local valid
-  valid=$(validate_yaml "$config_file")
+  # `|| true` keeps `set -e` from ending the script before the errors below are printed.
+  valid=$(validate_yaml "$config_file") || true
   if [ "$valid" != "OK" ]; then
     err "Validation failed:"
     echo "$valid"
@@ -85,6 +86,8 @@ for vp in vps:
 
   # Kill existing session if present
   tmux kill-session -t "=$session" 2>/dev/null || true
+  # The last run's status file may say every VP is done. Remove it, so nobody reads it as this run's result.
+  rm -f "/tmp/agentswarm-${session}-status.json"
 
   # Create tmux session with pane 0 (CEO)
   log "Creating tmux session: ${session}"
@@ -134,10 +137,11 @@ for vp in vps:
     # The whole prompt, joined into one line as the TypeScript runner joins it, goes to the pane's shell as one
     # single-quoted argument, so $(...) and backticks in a swarm.yaml written by someone else are never run. A model
     # from the file goes through claude's own --model flag, quoted the same way; with none, claude uses its default.
+    # Control characters become spaces: typed into the pane, Ctrl-C would drop the quoted line and run what follows.
     local quoted_prompt model_flag=""
-    quoted_prompt="'$(printf '%s' "$prompt" | sed "s/'/'\\\\''/g")'"
+    quoted_prompt="'$(printf '%s' "$prompt" | tr '\001-\037\177' ' ' | sed "s/'/'\\\\''/g")'"
     if [ -n "$model" ]; then
-      model_flag="--model '$(printf '%s' "$model" | sed "s/'/'\\\\''/g")' "
+      model_flag="--model '$(printf '%s' "$model" | tr '\001-\037\177' ' ' | sed "s/'/'\\\\''/g")' "
     fi
     launch_cmds+=("claude --dangerously-skip-permissions ${model_flag}${quoted_prompt}")
     deps_list+=("$deps")
@@ -163,6 +167,9 @@ for vp in vps:
   start_time=$(date +%s)
   local max_seconds=$((max_runtime * 60))
   local status_file="/tmp/agentswarm-${session}-status.json"
+  # A name can be used again after a stop; the server's pid with the session id cannot.
+  local own_session
+  own_session=$(tmux display-message -p -t "=${session}:" '#{pid} #{session_id}' 2>/dev/null || echo gone)
 
   while true; do
     local elapsed=$(( $(date +%s) - start_time ))
@@ -171,6 +178,12 @@ for vp in vps:
     if [ "$elapsed" -gt "$max_seconds" ]; then
       log "${YELLOW}Max runtime reached (${max_runtime}m). Shutting down.${NC}"
       break
+    fi
+
+    # Stopped, or replaced by a newer run with the same name: those panes are not this run's to read or type into.
+    if [ "$(tmux display-message -p -t "=${session}:" '#{pid} #{session_id}' 2>/dev/null || echo gone)" != "$own_session" ]; then
+      err "Session '${session}' was stopped or replaced before every VP was done. This run ends here."
+      exit 1
     fi
 
     # Start each waiting VP once every role in its depends_on is done. Roles still waiting show as PENDING.

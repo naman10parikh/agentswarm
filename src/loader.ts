@@ -37,6 +37,19 @@ export function loadSwarmConfig(filePath: string): SwarmConfig {
   else if (/["$`\\]|#[({]/.test(String(swarm.session))) {
     errors.push('swarm.session must not contain ", $, `, \\, #( or #{');
   }
+  // tmux renames a session that holds . or :, so the swarm would never find its own panes. The name is also part of the
+  // status file's name, where / would point at a folder that does not exist.
+  else if (/[.:/]/.test(String(swarm.session))) {
+    errors.push("swarm.session must not contain a dot, a colon or a slash");
+  }
+
+  // Text such as "2h" would turn into NaN: the CEO would never reach max_runtime, or would poll without a pause.
+  for (const key of ["poll_interval", "max_runtime", "idle_timeout"]) {
+    const value = Number(swarm[key] ?? 1);
+    if (!(value > 0 && value < Infinity)) {
+      errors.push(`swarm.${key} must be a number above 0, with no unit`);
+    }
+  }
 
   // Validate CEO
   if (!ceo.prompt) errors.push("ceo.prompt is required");
@@ -71,6 +84,24 @@ export function loadSwarmConfig(filePath: string): SwarmConfig {
         );
       }
     }
+  }
+
+  // Roles that wait on each other in a circle never start, and nor does a role behind them. Take out every role that
+  // can start until no more can: the roles left over are stuck.
+  const waiting = new Map(
+    vps.map((vp) => [vp.role, [...(vp.depends_on ?? [])]] as const),
+  );
+  let before: number;
+  do {
+    before = waiting.size;
+    for (const [role, deps] of waiting) {
+      if (!deps.some((dep) => waiting.has(dep))) waiting.delete(role);
+    }
+  } while (waiting.size < before);
+  if (waiting.size > 0) {
+    errors.push(
+      `depends_on goes in a circle, so these roles can never start: ${[...waiting.keys()].join(", ")}`,
+    );
   }
 
   if (errors.length > 0) {

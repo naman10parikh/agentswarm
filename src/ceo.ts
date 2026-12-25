@@ -2,7 +2,7 @@
 
 import { Command } from "commander";
 import chalk from "chalk";
-import { writeFileSync, readFileSync, renameSync } from "node:fs";
+import { writeFileSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { loadSwarmConfig } from "./loader.js";
 import { recordRun, readRuns } from "./run-log.js";
 import { searchMemory } from "./memory-search.js";
@@ -10,6 +10,7 @@ import { isDoneSignal, trackIdle, vpLaunchCommand, waitingCommand } from "./vp.j
 import {
   hasTmux,
   sessionExists,
+  sessionId,
   killSession,
   createSession,
   splitPane,
@@ -69,9 +70,18 @@ async function deploy(configPath: string, dryRun: boolean): Promise<void> {
     killSession(swarm.session);
   }
 
+  // The last run's status file may say every VP is done. Remove it, so nobody reads it as this run's result.
+  rmSync(`/tmp/agentswarm-${swarm.session}-status.json`, { force: true });
+
   // Create session
   log(`Creating tmux session: ${chalk.green(swarm.session)}`);
   createSession(swarm.session);
+  // The tmux helpers swallow errors, and tmux renames a session whose name holds a . or a :, so look before deploying.
+  if (!sessionExists(swarm.session)) {
+    throw new Error(
+      `tmux did not open a session named "${swarm.session}". Nothing was deployed. A session name cannot hold . or :`,
+    );
+  }
   enablePaneTitles(swarm.session);
 
   // Create panes — pane 0 already exists, split for each additional VP
@@ -145,6 +155,7 @@ async function monitorLoop(state: SwarmState): Promise<void> {
   const maxMs = config.swarm.max_runtime * 60 * 1000;
   const idleTimeout = config.swarm.idle_timeout;
   const startTime = Date.now();
+  const ownSession = sessionId(sessionName);
 
   while (true) {
     const elapsed = Date.now() - startTime;
@@ -157,6 +168,12 @@ async function monitorLoop(state: SwarmState): Promise<void> {
         ),
       );
       break;
+    }
+
+    // Stopped, or replaced by a newer run with the same name: those panes are not this run's to read or type into.
+    const current = sessionId(sessionName);
+    if (ownSession && current && current !== ownSession) {
+      throw new Error(`Session "${sessionName}" was stopped or replaced before every VP was done. This run ends here.`);
     }
 
     state.pollCount++;
@@ -373,6 +390,11 @@ program
     try {
       const raw = readFileSync(statusFile, "utf-8");
       const data = JSON.parse(raw);
+      // A finished swarm's file stays readable after a stop; an unfinished one says RUNNING for agents that are gone.
+      if (data.vps.some((v: { status: string }) => v.status !== "done") && !sessionExists(session)) {
+        err(`Session "${session}" is not running. It ended before every VP was done; its last status is in ${statusFile}`);
+        process.exit(1);
+      }
       console.log();
       console.log(
         `${chalk.cyan.bold("agentswarm status")} ${chalk.dim(data.timestamp)}`,
