@@ -8,6 +8,8 @@ CYAN=$'\033[0;36m'; DIM=$'\033[2m'; BOLD=$'\033[1m'; NC=$'\033[0m'
 
 # Roles not started yet because a role in their depends_on is not done, one per line. orchestrate.sh sets it.
 AGENTSWARM_WAITING="${AGENTSWARM_WAITING:-}"
+# The swarm's name, its polls so far and its start time (epoch seconds), for the status file. orchestrate.sh sets them.
+AGENTSWARM_NAME="" AGENTSWARM_POLLS=0 AGENTSWARM_STARTED=""
 
 is_waiting() {
   case $'\n'"$AGENTSWARM_WAITING"$'\n' in *$'\n'"$1"$'\n'*) return 0 ;; esac
@@ -29,7 +31,7 @@ check_pane_done() {
 
   # Capture last 50 lines from the pane
   local output
-  output=$(tmux capture-pane -t "${session}:0.${pane}" -p -S -50 2>/dev/null || echo "")
+  output=$(tmux capture-pane -t "=${session}:0.${pane}" -p -S -50 2>/dev/null || echo "")
 
   # The signal must be a whole line (after a reply bullet, before a full stop): the pane also shows the
   # prompt, which says 'Say "{Role}: DONE" when finished', and that must not count.
@@ -46,7 +48,7 @@ check_pane_done() {
 check_pane_idle() {
   local session="$1" pane="$2" idle_timeout="$3"
   local seen="AS_SEEN_${pane}" at="AS_SEEN_AT_${pane}" output now
-  output=$(tmux capture-pane -t "${session}:0.${pane}" -p -S -30 2>/dev/null) || return 1  # Can't determine
+  output=$(tmux capture-pane -t "=${session}:0.${pane}" -p -S -30 2>/dev/null) || return 1  # Can't determine
   now=$(date +%s)
 
   if [ -z "${!at-}" ] || [ "${!seen-}" != "$output" ]; then
@@ -60,13 +62,13 @@ check_pane_idle() {
 # Get the last N lines from a pane
 get_pane_output() {
   local session="$1" pane="$2" lines="${3:-10}"
-  tmux capture-pane -t "${session}:0.${pane}" -p -S "-${lines}" 2>/dev/null || echo "(no output)"
+  tmux capture-pane -t "=${session}:0.${pane}" -p -S "-${lines}" 2>/dev/null || echo "(no output)"
 }
 
 # Check if a pane's process is still alive
 check_pane_alive() {
   local session="$1" pane="$2"
-  tmux list-panes -t "${session}:0" -F '#{pane_index} #{pane_pid}' 2>/dev/null | \
+  tmux list-panes -t "=${session}:0" -F '#{pane_index} #{pane_pid}' 2>/dev/null | \
     awk -v p="$pane" '$1 == p { print $2 }' | \
     while read -r pid; do
       kill -0 "$pid" 2>/dev/null && return 0
@@ -171,14 +173,20 @@ deps_done() {
   return 0
 }
 
-# Write status to a JSON file (for programmatic consumption)
+# Make text safe inside a JSON string: control characters become spaces, a quote or a backslash is escaped.
+json_text() {
+  printf '%s' "$1" | tr '\001-\037\177' ' ' | sed 's/[\\"]/\\&/g'
+}
+
+# Write status to a JSON file (for programmatic consumption). `agentswarm status` in ceo.ts reads the same fields.
 write_status_json() {
   local session="$1" outfile="$2" idle_timeout="$3"
   shift 3
   local vp_specs=("$@")
 
-  local json='{"timestamp":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'","session":"'"$session"'","vps":['
-  local first=true
+  local json='{"timestamp":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'","session":"'"$(json_text "$session")"'","vps":['
+  local first=true all_done=true now
+  now=$(date +%s)
 
   for spec in "${vp_specs[@]}"; do
     local role="${spec%:*}"
@@ -195,10 +203,12 @@ write_status_json() {
 
     $first || json+=","
     first=false
-    json+='{"role":"'"$role"'","pane":'"$pane"',"status":"'"$status"'"}'
+    [ "$status" = "done" ] || all_done=false
+    json+='{"role":"'"$(json_text "$role")"'","pane":'"$pane"',"status":"'"$status"'"}'
   done
 
-  json+=']}'
+  json+='],"swarmName":"'"$(json_text "${AGENTSWARM_NAME:-$session}")"'","pollCount":'"$AGENTSWARM_POLLS"
+  json+=',"allDone":'"$all_done"',"elapsedMs":'"$(( (now - ${AGENTSWARM_STARTED:-$now}) * 1000 ))"'}'
   # Written to a temporary file, then renamed, so a reader never sees a half-written file.
   echo "$json" > "$outfile.tmp" && mv -f "$outfile.tmp" "$outfile"
 }
