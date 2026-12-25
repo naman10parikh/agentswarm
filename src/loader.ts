@@ -17,6 +17,8 @@ export function loadSwarmConfig(filePath: string): SwarmConfig {
   }
   if (!doc.vps || !Array.isArray(doc.vps)) {
     errors.push("Missing 'vps' section (must be a list)");
+  } else if (doc.vps.length === 0) {
+    errors.push("'vps' list is empty");
   }
 
   if (errors.length > 0) {
@@ -30,6 +32,11 @@ export function loadSwarmConfig(filePath: string): SwarmConfig {
   // Validate swarm section
   if (!swarm.name) errors.push("swarm.name is required");
   if (!swarm.session) errors.push("swarm.session is required");
+  // The session name goes into tmux commands inside double quotes, where the first four are shell syntax. tmux then
+  // expands it as a format, where #(...) runs a command.
+  else if (/["$`\\]|#[({]/.test(String(swarm.session))) {
+    errors.push('swarm.session must not contain ", $, `, \\, #( or #{');
+  }
 
   // Validate CEO
   if (!ceo.prompt) errors.push("ceo.prompt is required");
