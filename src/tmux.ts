@@ -44,6 +44,8 @@ export function createSession(session: string, width = 220, height = 55): void {
 export function splitPane(session: string, direction: "h" | "v" = "h"): number {
   const flag = direction === "h" ? "-h" : "-v";
   run(`tmux split-window -t "${session}:0" ${flag}`);
+  // Tile after every split, as orchestrate.sh does: halving the newest pane each time soon leaves no room to split.
+  tileLayout(session);
   // Return the index of the new pane
   const panes = run(`tmux list-panes -t "${session}:0" -F "#{pane_index}"`);
   const indices = panes.split("\n").map(Number);
