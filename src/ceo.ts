@@ -2,7 +2,7 @@
 
 import { Command } from "commander";
 import chalk from "chalk";
-import { writeFileSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { existsSync, writeFileSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { loadSwarmConfig } from "./loader.js";
 import { recordRun, readRuns } from "./run-log.js";
 import { searchMemory } from "./memory-search.js";
@@ -64,8 +64,13 @@ async function deploy(configPath: string, dryRun: boolean): Promise<void> {
     process.exit(1);
   }
 
-  // Kill existing session
+  // Kill existing session, but only a swarm's: every run writes a status file. Any other session is the person's own.
   if (sessionExists(swarm.session)) {
+    if (!existsSync(`/tmp/agentswarm-${swarm.session}-status.json`)) {
+      throw new Error(
+        `A tmux session named "${swarm.session}" is open, and no swarm's status file belongs to it. Nothing was deployed. Give swarm.session another name, or close that session with: agentswarm stop ${swarm.session}`,
+      );
+    }
     log(`Killing existing session: ${swarm.session}`);
     killSession(swarm.session);
   }
@@ -209,7 +214,7 @@ async function monitorLoop(state: SwarmState): Promise<void> {
       const output = await capturePaneOutput(sessionName, vp.paneIndex, 30);
       const idle = trackIdle(vp, output.split("\n").slice(-10), idleTimeout);
 
-      if (isDoneSignal(output, vp.config.role)) {
+      if (isDoneSignal(output, vp.config.role, vp.config.prompt)) {
         vp.status = "done";
         vp.doneAt = new Date().toISOString();
         doneCount++;

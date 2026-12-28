@@ -13,7 +13,7 @@ beforeAll(() => {
   mkdirSync(join(dir, "bin"));
   writeFileSync(
     join(dir, "bin", "tmux"),
-    '#!/bin/sh\ncase "$1" in capture-pane) echo "Only: DONE" ;; esac\nexit 0\n',
+    '#!/bin/sh\ncase "$1" in capture-pane) echo "Only: DONE" ;; has-session) exit 1 ;; esac\nexit 0\n',
     { mode: 0o755 },
   );
   // The configs below are JSON, which is also YAML, so this stand-in lets the bash runner read them without PyYAML.
@@ -54,6 +54,12 @@ describe("agentswarm-sh time settings", () => {
       expect(res.status).toBe(1);
       expect(res.stdout).toContain("swarm.poll_interval must be a number above 0");
     }
+  }, 60_000);
+
+  it("rejects a poll_interval over 24 days, as the TypeScript CLI does: it was meant as milliseconds", () => {
+    const res = sh("validate", { poll_interval: 3600000 });
+    expect(res.stdout).toContain("swarm.poll_interval is in seconds and can be at most 2147483");
+    expect(res.status).toBe(1);
   }, 60_000);
 
   it("runs to the end with fractions in the time settings", () => {

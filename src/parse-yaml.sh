@@ -41,12 +41,29 @@ except Exception:
 " "$file" "$key" 2>/dev/null
 }
 
+# YAML reads a role 1.10 as the number 1.1, but its DONE line says 1.10. So a role name that is a number, here and in
+# depends_on, is replaced by the text the file holds, as loader.ts does.
+NAMES_AS_WRITTEN='
+def names_as_written(d, path):
+    vps = d.get("vps") if isinstance(d, dict) else None
+    vps = [vp if isinstance(vp, dict) else {} for vp in vps] if isinstance(vps, list) else []
+    deps = [vp["depends_on"] if isinstance(vp.get("depends_on"), list) else [] for vp in vps]
+    number = lambda name: isinstance(name, (int, float))
+    if any(number(name) for vp, names in zip(vps, deps) for name in [vp.get("role"), *names]):
+        with open(path) as f: written = yaml.load(f, Loader=yaml.BaseLoader)["vps"]
+        for vp, names, text in zip(vps, deps, written):
+            if number(vp.get("role")): vp["role"] = text["role"]
+            for n, name in enumerate(names):
+                if number(name): names[n] = text["depends_on"][n]
+    return d
+'
+
 # Full VP extraction: returns JSON array of VPs
 parse_vps_json() {
   local file="$1"
-  python3 -c "
+  python3 -c "$NAMES_AS_WRITTEN
 import yaml, json, sys
-with open(sys.argv[1]) as f: d = yaml.safe_load(f)
+with open(sys.argv[1]) as f: d = names_as_written(yaml.safe_load(f), sys.argv[1])
 vps = d.get('vps', [])
 result = []
 for i, vp in enumerate(vps):
@@ -81,10 +98,10 @@ validate_yaml() {
   fi
 
   local valid
-  valid=$(python3 -c "
+  valid=$(python3 -c "$NAMES_AS_WRITTEN
 import yaml, sys, json
 try:
-    with open(sys.argv[1]) as f: d = yaml.safe_load(f)
+    with open(sys.argv[1]) as f: d = names_as_written(yaml.safe_load(f), sys.argv[1])
     errors = []
     if not isinstance(d, dict): d = {}  # an empty file reads as None
     if not isinstance(d.get('swarm'), dict): errors.append('Missing top-level \"swarm\" key')
@@ -102,6 +119,8 @@ try:
             value = d['swarm'].get(key)
             if value is not None and not (re.fullmatch('[0-9]+([.][0-9]+)?', str(value)) and float(value) > 0):
                 errors.append(f'swarm.{key} must be a number above 0, with no unit')
+            elif key == 'poll_interval' and value is not None and float(value) * 1000 >= 2 ** 31:
+                errors.append('swarm.poll_interval is in seconds and can be at most 2147483 (24 days)')
     if not isinstance(d.get('ceo'), dict): errors.append('Missing \"ceo\" key')
     else:
         if 'prompt' not in d['ceo']: errors.append('ceo.prompt is required')

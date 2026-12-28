@@ -19,6 +19,7 @@ beforeAll(() => {
     'all="$*"',
     'if [ "${#all}" -gt 16000 ]; then echo "command too long" >&2; exit 1; fi',
     'if [ "$1" = capture-pane ]; then echo "Only: DONE"; exit 0; fi',
+    'if [ "$1" = has-session ]; then exit 1; fi',
     'if [ "$1" != send-keys ]; then exit 0; fi',
     "shift 3",
     'if [ "$1" = Enter ]; then echo >> "$TYPED"; exit 0; fi',

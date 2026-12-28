@@ -101,7 +101,11 @@ for vp in vps:
     use_agentgrid=true
   fi
 
-  # Kill existing session if present
+  # Kill an existing session, but only a swarm's: every run writes a status file. Any other session is the person's own.
+  if tmux has-session -t "=$session" 2>/dev/null && [ ! -e "/tmp/agentswarm-${session}-status.json" ]; then
+    err "A tmux session named \"${session}\" is open, and no swarm's status file belongs to it. Nothing was deployed. Give swarm.session another name, or close that session with: agentswarm-sh stop ${session}"
+    exit 1
+  fi
   tmux kill-session -t "=$session" 2>/dev/null || true
   # The last run's status file may say every VP is done. Remove it, so nobody reads it as this run's result.
   rm -f "/tmp/agentswarm-${session}-status.json"
@@ -162,6 +166,7 @@ for vp in vps:
     if [ -n "$model" ]; then
       model_flag="--model '$(printf '%s' "$model" | tr '\001-\037\177' ' ' | sed "s/'/'\\\\''/g")' "
     fi
+    printf -v "AS_PROMPT_${i}" '%s' "$prompt"  # check_pane_done tells the prompt in the pane from an answer
     launch_cmds+=("claude --dangerously-skip-permissions ${model_flag}${quoted_prompt}")
     deps_list+=("$deps")
 

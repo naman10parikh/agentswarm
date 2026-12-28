@@ -13,7 +13,7 @@ let dir: string;
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "agentswarm-bash-status-"));
   // A stand-in tmux: it starts nothing, and its pane shows the finish line, so the run ends by itself.
-  writeFileSync(join(dir, "tmux"), '#!/bin/sh\nif [ "$1" = capture-pane ]; then echo "Only: DONE"; fi\nexit 0\n', {
+  writeFileSync(join(dir, "tmux"), '#!/bin/sh\ncase "$1" in capture-pane) echo "Only: DONE" ;; has-session) exit 1 ;; esac\nexit 0\n', {
     mode: 0o755,
   });
   // The config is JSON, which is also YAML, so the bash runner can read it without PyYAML.

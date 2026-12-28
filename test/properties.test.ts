@@ -77,6 +77,38 @@ it("a line marks a role done only when it holds nothing but the role's own signa
   }
 }, 60_000);
 
+/** A prompt as a pane shows it: cut at the width between two words, as Claude Code does, or anywhere, as a shell does. */
+function wrapped(prompt: string, width: number, atWords: boolean): string[] {
+  const lines = [""];
+  for (const piece of atWords ? prompt.split(/(?<= )/) : [...prompt]) {
+    if (lines.at(-1) && (lines.at(-1) + piece.trimEnd()).length > width) lines.push("");
+    lines[lines.length - 1] += piece;
+  }
+  return lines;
+}
+
+it("a prompt that holds its own signal marks nothing done, however the pane wraps it, and the agent's answer does", () => {
+  let alone = 0; // panes where the signal in the prompt fills a line of its own
+  for (let i = 0; i < 10_000; i++) {
+    const role = pick(["VP Research", "A", "研究", "Аналитик", "QA (v2)"]);
+    const words = (n: number) => Array.from({ length: 1 + below(n) }, () => pick([...WORDS, "write", "the last line is", "then,"])).join(" ");
+    const mention = () => pick(["", '"', "`"]) + `${role}: DONE` + pick(["", '"', ".", "`"]);
+    const prompt = [`Do ${words(20)}`, mention(), ...(below(3) ? [] : [words(8), mention()]), ...(below(2) ? [] : [words(8)])].join(" ");
+    const [first, next, last] = pick([["> ", "  ", ""], ["│ > ", "│   ", " │"], ["$ claude '", "", ""]]);
+    const lines = wrapped(prompt, 8 + below(110), below(3) > 0).map((line, n) => (n ? next : first) + line + last);
+    const pane = lines.slice(below(4) ? 0 : below(lines.length)).join("\n"); // now and then the top has scrolled away
+    const input = JSON.stringify({ role, prompt, pane });
+    if (isDoneSignal(pane, role)) alone++;
+    expect(isDoneSignal(pane, role, prompt), input).toBe(false);
+    const answer = pick(["", "\n\n⏺ All of it is written.\n", "\n✻ Working…"]) + `\n⏺ ${role}: DONE\n\n> `;
+    // With only a few letters left above the answer, it can look like the prompt's last line: not done is the safe reading.
+    if (pane.startsWith(first) || pane.replace(/[^\p{L}\p{N}]/gu, "").length >= 40) {
+      expect(isDoneSignal(pane + answer, role, prompt), input).toBe(true);
+    }
+  }
+  expect(alone).toBeGreaterThan(100);
+}, 60_000);
+
 const ODD = [null, 5, 0, -1, 1.5, "<.nan>", "<.inf>", 3_600_000, 1e300, true, "", "  ", "2h", "A", "B", " A ", "A\nB", "é: x",
   "x".repeat(5000), "$(id)", "🚀", [], ["A"], [["A"]], [null], {}, { a: 1 }];
 /** The good value, or now and then one of a wrong type or shape. */

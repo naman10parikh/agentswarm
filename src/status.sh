@@ -16,18 +16,35 @@ is_waiting() {
   return 1
 }
 
+# Exit 0 when the pane text on stdin holds the DONE line of role $1, whose prompt is $2: the same rule as isDoneSignal in
+# vp.ts. In Python, because grep knows the letters of other alphabets only in a UTF-8 locale.
+pane_has_signal() {
+  python3 -c "
+import os, sys
+role, prompt = (os.fsencode(a).decode('utf-8', 'replace') for a in sys.argv[1:])
+lines = sys.stdin.buffer.read().decode('utf-8', 'replace').split('\n')
+signal = role + ': DONE'
+def letters(text): return ''.join(c for c in text if c.isalnum())
+# A long prompt is wrapped, so its own signal can stand alone on a line. Such a line has the prompt's words above it.
+parts = prompt.split(signal)
+asked = [letters(signal.join(parts[:n]))[-40:] for n in range(1, len(parts))]
+for i, line in enumerate(lines):
+    text = line.strip()
+    if text[-1:] in ('.', '!'): text = text[:-1]
+    if not text.endswith(signal) or letters(text[:-len(signal)]): continue
+    above = letters(''.join(lines[:i]))
+    if not any(words and (above.endswith(words) or words.endswith(above)) for words in asked): sys.exit(0)
+sys.exit(1)
+" "$1" "$2"
+}
+
 # Check if a pane has output the DONE signal
 # Returns 0 if done, 1 if still running
 check_pane_done() {
   local session="$1" pane="$2" role="$3"
-  # The role is matched as plain text, so its regex characters are escaped (the same rule as isDoneSignal in vp.ts).
-  local escaped
-  escaped=$(printf '%s' "$role" | sed 's/[[\\.*^$+?(){|]/\\&/g')
-  # In a UTF-8 locale [:alnum:] is the letters and digits of every alphabet.
-  local pattern="^[^[:alnum:]]*${escaped}: DONE[.!]?[[:space:]]*\$"
 
   # A role seen done stays done, as in ceo.ts: its line may scroll away before the next poll. Kept in AS_DONE_<pane>.
-  local done_var="AS_DONE_${pane}"
+  local done_var="AS_DONE_${pane}" prompt_var="AS_PROMPT_${pane}"
   if [ -n "${!done_var-}" ]; then return 0; fi
 
   # Capture last 50 lines from the pane
@@ -36,7 +53,8 @@ check_pane_done() {
 
   # The signal must be a whole line (after a reply bullet, before a full stop): the pane also shows the
   # prompt, which says 'Say "{Role}: DONE" when finished', and that must not count.
-  if grep -qE "$pattern" <<< "$output"; then
+  case "$output" in *"${role}: DONE"*) ;; *) return 1 ;; esac
+  if pane_has_signal "$role" "${!prompt_var-}" <<< "$output"; then
     printf -v "$done_var" '%s' 1
     return 0  # Done
   fi

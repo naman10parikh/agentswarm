@@ -186,6 +186,10 @@ function handleLine(line: string): void {
       });
       break;
 
+    case "ping":
+      ok(id, {});
+      break;
+
     case "tools/list":
       ok(id, { tools: TOOLS });
       break;

@@ -16,6 +16,10 @@ export function loadSwarmConfig(filePath: string): SwarmConfig {
   const raw = readFileSync(filePath, "utf-8");
   const doc = (parse(raw) ?? {}) as Record<string, unknown>; // an empty file reads as null
 
+  // The same file with every value as the text it was written as: YAML reads a role 1.0 as the number 1, but its DONE
+  // line says 1.0.
+  const written = (parse(raw, { schema: "failsafe" }) ?? {}) as { vps?: Array<Record<string, unknown> | null> };
+
   // Validate required top-level keys
   const errors: string[] = [];
 
@@ -73,7 +77,9 @@ export function loadSwarmConfig(filePath: string): SwarmConfig {
   const roles = new Set<string>();
   const vps: VpConfig[] = vpsRaw.map((entry, i) => {
     const vp = entry ?? {}; // a dash with nothing after it
-    const role = roleName(vp.role);
+    const asWritten = written.vps?.[i] ?? {};
+    const name = (value: unknown, text: unknown): string => roleName(["number", "boolean"].includes(typeof value) ? text : value);
+    const role = name(vp.role, asWritten.role);
     if (!role) errors.push(`vps[${i}].role is required`);
     if (roles.has(role)) errors.push(`Duplicate role: ${role}`);
     roles.add(role);
@@ -89,7 +95,9 @@ export function loadSwarmConfig(filePath: string): SwarmConfig {
       prompt: String(vp.prompt ?? "").trim(),
       model: vp.model ? String(vp.model) : undefined,
       workdir: (vp.workdir as string) ?? ".",
-      depends_on: Array.isArray(dependsOn) ? dependsOn.map(roleName) : [],
+      depends_on: Array.isArray(dependsOn)
+        ? dependsOn.map((dep, n) => name(dep, (asWritten.depends_on as unknown[] | undefined)?.[n]))
+        : [],
       outputs: (vp.outputs as string[]) ?? [],
     };
   });
