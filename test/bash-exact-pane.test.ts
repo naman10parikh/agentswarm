@@ -15,6 +15,7 @@ let dir: string;
 const FAKE_TMUX = [
   "#!/bin/sh",
   'case "$1" in',
+  "  has-session) exit 1 ;;",
   '  display-message) if [ -e "$FAKE/stopped" ]; then exit 1; fi; echo "1 one" ;;',
   "  send-keys)",
   '    if [ ! -e "$FAKE/stopped" ]; then : > "$FAKE/stopped"; exit 0; fi',

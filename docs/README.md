@@ -29,7 +29,7 @@ On every poll the CEO rewrites a status file at `/tmp/agentswarm-<session>-statu
 
 1. `agentswarm run swarm.yaml` starts the command line in [src/ceo.ts](../src/ceo.ts). It loads the file with `loadSwarmConfig` from [src/loader.ts](../src/loader.ts). An invalid file stops here, with every error listed.
 2. The CEO prints the plan: each role, its model and what it waits for. With `--dry` it stops after the plan and creates nothing.
-3. It checks that tmux is installed, ends any old session with the same name, and creates a new one. [src/tmux.ts](../src/tmux.ts) splits one pane per VP and tiles them.
+3. It checks that tmux is installed, ends an earlier swarm's session with the same name, and creates a new one. If a session with that name is open and no swarm's status file belongs to it, the run stops and deploys nothing. [src/tmux.ts](../src/tmux.ts) splits one pane per VP and tiles them.
 4. Each VP with no dependencies gets its launch command at once. `vpLaunchCommand` in [src/vp.ts](../src/vp.ts) builds `claude --dangerously-skip-permissions --model '<model>' '<prompt>'`. The first flag means the agent never stops to ask for approval. The `--model` part carries the role's `model` exactly as the file writes it. A role with no `model` gets no flag, so Claude Code uses its default model. A VP that must wait shows a waiting line in its pane.
 5. Every `poll_interval` seconds, the monitor loop in [src/ceo.ts](../src/ceo.ts) reads the last 30 lines of each running pane. `isDoneSignal` marks a VP done when it finds the finish line. A pane silent for `idle_timeout` seconds is marked idle.
 6. When every role a waiting VP depends on is done, the CEO sends that VP its launch command. It checks again five seconds later.

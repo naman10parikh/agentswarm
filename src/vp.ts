@@ -32,12 +32,25 @@ export function vpLaunchCommand(prompt: string, model?: string): string {
  * must hold nothing else. The prompt itself says `Say "{Role}: DONE" when finished`, and the pane shows the prompt,
  * so a plain substring match would mark a VP done before it did any work. A letter or a digit of any alphabet is no
  * symbol: a prompt in Russian or Japanese may end with the signal.
+ *
+ * A long prompt is wrapped, so its own signal can stand alone on a line too. Such a line does not count when the text
+ * above it is the prompt's text before the signal. Pass the `prompt` to get this check.
  */
-export function isDoneSignal(output: string, role: string): boolean {
+export function isDoneSignal(output: string, role: string, prompt = ""): boolean {
   const signal = `${role}: DONE`;
-  return output.split("\n").some((line) => {
+  const letters = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, "");
+  // What the prompt says before each mention of the signal: its last 40 letters.
+  const asked = prompt
+    .split(signal)
+    .slice(0, -1)
+    .map((_, i, parts) => letters(parts.slice(0, i + 1).join(signal)).slice(-40))
+    .filter(Boolean);
+  const lines = output.split("\n");
+  return lines.some((line, i) => {
     const text = line.trim().replace(/[.!]$/, "");
-    return text.endsWith(signal) && !/[\p{L}\p{N}]/u.test(text.slice(0, -signal.length));
+    if (!text.endsWith(signal) || letters(text.slice(0, -signal.length))) return false;
+    const above = letters(lines.slice(0, i).join(""));
+    return !asked.some((words) => above.endsWith(words) || words.endsWith(above));
   });
 }
 

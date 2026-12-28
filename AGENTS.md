@@ -81,6 +81,8 @@ Gotchas:
   swarm, the second steals the person's focus. The plugin's `swarm-guard` hook blocks both, but only where the plugin is installed: `.claude/settings.json` does not load it, so in a plain clone nothing stops you.
 - Never test with a real `agentswarm run`: it starts real agents in the person's own tmux. `pnpm eval` runs every swarm
   on a private server with stand-in agents.
+- Never let a run close a tmux session that no swarm opened. A run closes an old session of the same name only when
+  that session's status file exists.
 - Never commit a key, a home path or a run log (`logs/`, `.claude/audit.jsonl`).
 - Never merge a change that fails `pnpm test` or `pnpm eval`.
 
@@ -159,7 +161,8 @@ and an annotated example live in `README.md` and `examples/`.
 ### Invariants every agent working here must preserve
 
 1. **Role names are unique** across a swarm (the loader rejects duplicates).
-2. **Completion is signal-based:** a VP is "done" when a line of its pane output is only `{Role}: DONE`. Symbols before it (Claude Code's bullet) and one final `.` or `!` are allowed, as in `isDoneSignal`. Do not
+2. **Completion is signal-based:** a VP is "done" when a line of its pane output is only `{Role}: DONE`. Symbols before it (Claude Code's bullet) and one final `.` or `!` are allowed, as in `isDoneSignal`. The pane also shows
+   the prompt, wrapped, so a signal line that stands under the prompt's own words does not count. Do not
    infer completion from anything else.
 3. **`depends_on` gates deployment**, not just reporting: a VP must not be spawned before its dependencies report
    done.

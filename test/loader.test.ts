@@ -92,6 +92,13 @@ describe("loadSwarmConfig — a role name is one line of text", () => {
     expect(cfg.vps[1].depends_on).toEqual(["1"]);
   });
 
+  it("keeps a number as the file writes it, because the DONE line says 1.0 and not 1", () => {
+    const numbers = VALID.replace("role: VP Alpha", "role: 1.0").replace("      - VP Alpha", "      - 1.0");
+    const cfg = loadSwarmConfig(write("decimal-role.yaml", numbers));
+    expect(cfg.vps[0].role).toBe("1.0");
+    expect(cfg.vps[1].depends_on).toEqual(["1.0"]);
+  });
+
   it("drops spaces and line breaks around a name, because its DONE line does not have them", () => {
     const block = VALID.replace("role: VP Alpha", "role: |\n      VP Alpha").replace("- VP Alpha", '- " VP Alpha "');
     const cfg = loadSwarmConfig(write("block-role.yaml", block));

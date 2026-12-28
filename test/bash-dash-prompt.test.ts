@@ -19,6 +19,7 @@ beforeAll(() => {
     [
       "#!/bin/sh",
       'case "$1" in',
+      "  has-session) exit 1 ;;",
       '  send-keys) echo "$4" >> "$FAKE/typed" ;;',
       '  capture-pane) echo "List: DONE"; echo "Plain: DONE" ;;',
       "esac",

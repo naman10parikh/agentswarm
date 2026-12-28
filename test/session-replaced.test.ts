@@ -46,6 +46,8 @@ describe("a session replaced while a run watches it", () => {
     writeFileSync(join(dir, "id"), "100 $1\n");
     writeFileSync(join(dir, "pane"), "");
     writeFileSync(join(dir, "swarm.yaml"), CONFIG);
+    // The stand-in always says the session is there, so mark it as an earlier swarm's.
+    writeFileSync(`/tmp/agentswarm-${session}-status.json`, "{}");
 
     const child = spawn(process.execPath, ["--import", "tsx", "src/ceo.ts", "run", join(dir, "swarm.yaml")], {
       cwd: ROOT,
