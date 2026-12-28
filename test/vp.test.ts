@@ -42,6 +42,12 @@ describe("isDoneSignal", () => {
     expect(isDoneSignal("VP Research: DONE", "Research")).toBe(false);
   });
 
+  it("counts a letter of any alphabet as text, so a prompt that ends with the signal does not mark its role done", () => {
+    expect(isDoneSignal("> Проведи анализ. В конце напиши Аналитик: DONE", "Аналитик")).toBe(false);
+    expect(isDoneSignal("> 調査して最後に 研究: DONE", "研究")).toBe(false);
+    expect(isDoneSignal("⏺ 研究: DONE", "研究")).toBe(true);
+  });
+
   it("treats regex characters in a role as plain text", () => {
     expect(isDoneSignal("QA (v2): DONE", "QA (v2)")).toBe(true);
     expect(isDoneSignal("QA v2: DONE", "QA (v2)")).toBe(false);

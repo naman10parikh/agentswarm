@@ -2,9 +2,19 @@ import { readFileSync } from "node:fs";
 import { parse } from "yaml";
 import type { SwarmConfig, VpConfig } from "./types.js";
 
+/**
+ * A role name as one line of text, as its DONE line shows it: YAML reads 1 as a number, and a block (|) ends in a line
+ * break. A list, a map or nothing at all is no name and gives "".
+ */
+function roleName(value: unknown): string {
+  return typeof value === "object" ? "" : String(value ?? "").replace(/\s*\n\s*/g, " ").trim();
+}
+
+const isFilledText = (value: unknown): boolean => typeof value === "string" && value.trim() !== "";
+
 export function loadSwarmConfig(filePath: string): SwarmConfig {
   const raw = readFileSync(filePath, "utf-8");
-  const doc = parse(raw) as Record<string, unknown>;
+  const doc = (parse(raw) ?? {}) as Record<string, unknown>; // an empty file reads as null
 
   // Validate required top-level keys
   const errors: string[] = [];
@@ -27,7 +37,7 @@ export function loadSwarmConfig(filePath: string): SwarmConfig {
 
   const swarm = doc.swarm as Record<string, unknown>;
   const ceo = doc.ceo as Record<string, unknown>;
-  const vpsRaw = doc.vps as Record<string, unknown>[];
+  const vpsRaw = doc.vps as (Record<string, unknown> | null)[];
 
   // Validate swarm section
   if (!swarm.name) errors.push("swarm.name is required");
@@ -51,26 +61,35 @@ export function loadSwarmConfig(filePath: string): SwarmConfig {
     }
   }
 
+  // Node's timer fires at once when it is given 2^31 milliseconds or more: that too would poll without a pause.
+  if (Number(swarm.poll_interval) * 1000 >= 2 ** 31) {
+    errors.push("swarm.poll_interval is in seconds and can be at most 2147483 (24 days)");
+  }
+
   // Validate CEO
-  if (!ceo.prompt) errors.push("ceo.prompt is required");
+  if (!isFilledText(ceo.prompt)) errors.push("ceo.prompt is required, as text");
 
   // Validate VPs
   const roles = new Set<string>();
-  const vps: VpConfig[] = vpsRaw.map((vp, i) => {
-    const role = (vp.role as string) ?? "";
+  const vps: VpConfig[] = vpsRaw.map((entry, i) => {
+    const vp = entry ?? {}; // a dash with nothing after it
+    const role = roleName(vp.role);
     if (!role) errors.push(`vps[${i}].role is required`);
     if (roles.has(role)) errors.push(`Duplicate role: ${role}`);
     roles.add(role);
 
-    if (!vp.prompt) errors.push(`vps[${i}].prompt is required`);
+    if (!isFilledText(vp.prompt)) errors.push(`vps[${i}].prompt is required, as text`);
+
+    const dependsOn = vp.depends_on || [];
+    if (!Array.isArray(dependsOn)) errors.push(`vps[${i}].depends_on must be a list of role names`);
 
     return {
       role,
       pane: (vp.pane as number) ?? i + 1,
-      prompt: ((vp.prompt as string) ?? "").trim(),
+      prompt: String(vp.prompt ?? "").trim(),
       model: vp.model ? String(vp.model) : undefined,
       workdir: (vp.workdir as string) ?? ".",
-      depends_on: (vp.depends_on as string[]) ?? [],
+      depends_on: Array.isArray(dependsOn) ? dependsOn.map(roleName) : [],
       outputs: (vp.outputs as string[]) ?? [],
     };
   });

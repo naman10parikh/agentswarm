@@ -20,7 +20,7 @@ afterAll(() => {
 describe("agentswarm-sh validate, prompt", () => {
   it("names the role whose prompt is empty, missing or not text", () => {
     // null is what an empty `prompt:` key reads as; undefined leaves the key out.
-    for (const prompt of [null, "", 5, undefined]) {
+    for (const prompt of [null, "", "  ", 5, undefined]) {
       const file = join(dir, "swarm.yaml");
       writeFileSync(
         file,

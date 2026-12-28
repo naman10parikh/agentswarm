@@ -10,13 +10,12 @@
  *   - swarm_status    — read a running swarm's /tmp status file
  *   - memory_search   — BM25 query over this repo's own knowledge corpus
  *
- * Zero external deps: only node:fs / node:readline + the existing product modules.
+ * Zero external deps: only node:fs + the existing product modules.
  *
  * Add to .mcp.json:
  *   { "mcpServers": { "agentswarm": { "command": "node",
  *       "args": ["dist/mcp-server.js"] } } }
  */
-import * as readline from "node:readline";
 import { readFileSync } from "node:fs";
 import { loadSwarmConfig } from "./loader.js";
 import { searchMemory } from "./memory-search.js";
@@ -146,20 +145,19 @@ function handleMemorySearch(id: unknown, args: Record<string, unknown>): void {
     rpcErr(id, -32602, "query (string) is required");
     return;
   }
-  const limit = typeof args["limit"] === "number" ? args["limit"] : 5;
+  const asked = args["limit"];
+  const limit = typeof asked === "number" && asked >= 1 ? asked : 5;
   toolResult(id, { query, hits: searchMemory(query, limit) });
 }
 
 // ─── stdio JSON-RPC loop ───
-const rl = readline.createInterface({ input: process.stdin });
-
-rl.on("line", (line) => {
+function handleLine(line: string): void {
   const trimmed = line.trim();
   if (!trimmed) return;
 
-  let msg: Record<string, unknown>;
+  let msg: Record<string, unknown> | null;
   try {
-    msg = JSON.parse(trimmed) as Record<string, unknown>;
+    msg = JSON.parse(trimmed) as Record<string, unknown> | null;
   } catch {
     send({
       jsonrpc: "2.0",
@@ -169,7 +167,14 @@ rl.on("line", (line) => {
     return;
   }
 
+  // null, a number, a list or an object with no method is JSON, but no request.
+  if (typeof msg?.["method"] !== "string") {
+    rpcErr(null, -32600, "Invalid Request");
+    return;
+  }
+
   const { id, method } = msg;
+  if (id === undefined) return; // a notification gets no answer
   const params = (msg["params"] ?? {}) as Record<string, unknown>;
 
   switch (method) {
@@ -198,4 +203,15 @@ rl.on("line", (line) => {
     default:
       rpcErr(id, -32601, `Method not found: ${String(method)}`);
   }
+}
+
+// Split at the newline only: node:readline also ends a line at U+2028 and U+2029, which JSON text may hold as they are.
+let rest = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk: string) => {
+  const lines = chunk.split("\n");
+  lines[0] = rest + lines[0];
+  rest = lines.pop() ?? "";
+  for (const line of lines) handleLine(line);
 });
+process.stdin.on("end", () => handleLine(rest));

@@ -30,12 +30,15 @@ export function vpLaunchCommand(prompt: string, model?: string): string {
  *
  * The line may start with symbols (Claude Code prints its replies after a bullet) and end with a full stop, but it
  * must hold nothing else. The prompt itself says `Say "{Role}: DONE" when finished`, and the pane shows the prompt,
- * so a plain substring match would mark a VP done before it did any work.
+ * so a plain substring match would mark a VP done before it did any work. A letter or a digit of any alphabet is no
+ * symbol: a prompt in Russian or Japanese may end with the signal.
  */
 export function isDoneSignal(output: string, role: string): boolean {
-  const escaped = role.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const signal = new RegExp(`^[^A-Za-z0-9]*${escaped}: DONE[.!]?$`);
-  return output.split("\n").some((line) => signal.test(line.trim()));
+  const signal = `${role}: DONE`;
+  return output.split("\n").some((line) => {
+    const text = line.trim().replace(/[.!]$/, "");
+    return text.endsWith(signal) && !/[\p{L}\p{N}]/u.test(text.slice(0, -signal.length));
+  });
 }
 
 /**

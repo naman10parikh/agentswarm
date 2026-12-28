@@ -84,7 +84,42 @@ vps:
   });
 });
 
+describe("loadSwarmConfig — a role name is one line of text", () => {
+  it("reads a number as text, so a role named 1 does not end the run after its tmux session opened", () => {
+    const numbers = VALID.replace("role: VP Alpha", "role: 1").replace("      - VP Alpha", "      - 1");
+    const cfg = loadSwarmConfig(write("number-role.yaml", numbers));
+    expect(cfg.vps[0].role).toBe("1");
+    expect(cfg.vps[1].depends_on).toEqual(["1"]);
+  });
+
+  it("drops spaces and line breaks around a name, because its DONE line does not have them", () => {
+    const block = VALID.replace("role: VP Alpha", "role: |\n      VP Alpha").replace("- VP Alpha", '- " VP Alpha "');
+    const cfg = loadSwarmConfig(write("block-role.yaml", block));
+    expect(cfg.vps[0].role).toBe("VP Alpha");
+    expect(cfg.vps[1].depends_on).toEqual(["VP Alpha"]);
+  });
+});
+
 describe("loadSwarmConfig — validation errors", () => {
+  it("names what is wrong in a file of the wrong shape, not an error of its own code", () => {
+    const wrong: [string, RegExp][] = [
+      ["", /Missing 'swarm' section/],
+      ["# only a comment\n", /Missing 'vps' section/],
+      [`${VALID}  -\n`, /vps\[2\]\.role is required/],
+      [VALID.replace("role: VP Alpha", "role: [VP Alpha]"), /vps\[0\]\.role is required/],
+      [VALID.replace(/prompt: \|\n {6}Do beta.*\n/, "prompt: 5\n"), /vps\[1\]\.prompt is required, as text/],
+      [VALID.replace(/prompt: \|\n {4}You.*\n/, "prompt: 5\n"), /ceo\.prompt is required, as text/],
+      [VALID.replace("depends_on:\n      - VP Alpha", "depends_on: VP Alpha"), /vps\[1\]\.depends_on must be a list/],
+      [VALID.replace("depends_on:\n      - VP Alpha", "depends_on: 5"), /vps\[1\]\.depends_on must be a list/],
+    ];
+    for (const [yaml, message] of wrong) expect(() => loadSwarmConfig(write("shape.yaml", yaml))).toThrow(message);
+  });
+
+  it("rejects a poll_interval longer than Node's timer holds, which would poll without a pause", () => {
+    const poll = VALID.replace("poll_interval: 60", "poll_interval: 3600000");
+    expect(() => loadSwarmConfig(write("long-poll.yaml", poll))).toThrow(/swarm\.poll_interval is in seconds/);
+  });
+
   it("rejects a session name that tmux or the status file cannot use", () => {
     for (const session of ["swarm-v1.2", "team:content", "team/content"]) {
       const bad = VALID.replace("session: swarm-my", `session: ${session}`);
