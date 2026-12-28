@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tokenize, searchMemory } from "../src/memory-search.js";
@@ -134,6 +134,14 @@ describe("run-log — append-only JSONL audit trail", () => {
     const runs = readRuns(2, logPath);
     expect(runs.length).toBe(2);
     expect(runs.map((r) => r.command)).toEqual(["cmd-2", "cmd-3"]);
+  });
+
+  it("skips a line that was cut off, so one bad line does not hide the others", () => {
+    const logPath = join(root, "logs", "cut-off.jsonl");
+    recordRun(entry(1), logPath);
+    appendFileSync(logPath, '{"ts":"2026-06-09T00:02\n');
+    recordRun(entry(3), logPath);
+    expect(readRuns(20, logPath).map((r) => r.command)).toEqual(["cmd-1", "cmd-3"]);
   });
 
   it("returns [] when the log file does not exist", () => {

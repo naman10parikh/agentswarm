@@ -86,7 +86,8 @@ import yaml, sys, json
 try:
     with open(sys.argv[1]) as f: d = yaml.safe_load(f)
     errors = []
-    if 'swarm' not in d: errors.append('Missing top-level \"swarm\" key')
+    if not isinstance(d, dict): d = {}  # an empty file reads as None
+    if not isinstance(d.get('swarm'), dict): errors.append('Missing top-level \"swarm\" key')
     else:
         if 'name' not in d['swarm']: errors.append('swarm.name is required')
         # The same rules as loader.ts: tmux runs #(...) in a name, and renames a session that holds . or :
@@ -101,7 +102,7 @@ try:
             value = d['swarm'].get(key)
             if value is not None and not (re.fullmatch('[0-9]+([.][0-9]+)?', str(value)) and float(value) > 0):
                 errors.append(f'swarm.{key} must be a number above 0, with no unit')
-    if 'ceo' not in d: errors.append('Missing \"ceo\" key')
+    if not isinstance(d.get('ceo'), dict): errors.append('Missing \"ceo\" key')
     else:
         if 'prompt' not in d['ceo']: errors.append('ceo.prompt is required')
     if 'vps' not in d: errors.append('Missing \"vps\" key')
@@ -109,12 +110,17 @@ try:
     elif len(d['vps']) == 0: errors.append('\"vps\" list is empty')
     else:
         roles = set()
+        d['vps'] = [vp if isinstance(vp, dict) else {} for vp in d['vps']]  # a dash with nothing after it reads as None
         for i, vp in enumerate(d['vps']):
-            if 'role' not in vp: errors.append(f'vps[{i}].role is required')
+            if vp.get('role') is None or isinstance(vp['role'], (dict, list)): errors.append(f'vps[{i}].role is required')
             elif vp['role'] in roles: errors.append(f'Duplicate role: {vp[\"role\"]}')
             else: roles.add(vp['role'])
-            if not vp.get('prompt') or not isinstance(vp['prompt'], str): errors.append(f'vps[{i}].prompt is required, as text')
-            for dep in vp.get('depends_on') or []:
+            if not isinstance(vp.get('prompt'), str) or not vp['prompt'].strip(): errors.append(f'vps[{i}].prompt is required, as text')
+            deps = vp.get('depends_on') or []
+            if not isinstance(deps, list):
+                errors.append(f'vps[{i}].depends_on must be a list of role names')
+                deps = []
+            for dep in deps:
                 if dep not in [v.get('role') for v in d['vps']]:  # a forward reference is fine, a missing role is not
                     errors.append(f'{vp.get(\"role\")} depends_on \"{dep}\" which is not a defined role')
     if not errors:

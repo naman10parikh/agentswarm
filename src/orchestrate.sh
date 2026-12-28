@@ -14,6 +14,23 @@ CYAN=$'\033[0;36m'; DIM=$'\033[2m'; BOLD=$'\033[1m'; NC=$'\033[0m'
 log() { echo -e "${CYAN}[agentswarm]${NC} $1"; }
 err() { echo -e "${RED}[agentswarm]${NC} $1" >&2; }
 
+# Type a launch command into a pane, then Enter. tmux refuses a command over 16 KB, so a long one is typed in literal
+# pieces, as sendKeys in tmux.ts does. A piece that ends in ; is escaped: tmux reads a final ; as the end of a command.
+type_command() {
+  local pane="$1" text="$2" piece
+  if [ "${#text}" -le 3000 ]; then
+    tmux send-keys -t "$pane" "$text" Enter
+    return
+  fi
+  while [ -n "$text" ]; do
+    piece="${text:0:3000}"
+    text="${text:3000}"
+    case "$piece" in *';') piece="${piece%;}\\;" ;; esac
+    tmux send-keys -t "$pane" -l -- "$piece"
+  done
+  tmux send-keys -t "$pane" Enter
+}
+
 # ─── Main orchestration ───
 
 orchestrate() {
@@ -150,7 +167,7 @@ for vp in vps:
 
     if [ -z "$deps" ]; then
       # The `=` asks tmux for this exact name, so a stopped swarm never types into a session with a longer name.
-      tmux send-keys -t "=${session}:0.${i}" "${launch_cmds[$i]}" Enter
+      type_command "=${session}:0.${i}" "${launch_cmds[$i]}"
       started+=(1)
       log "  Deployed to pane ${i}: ${role}"
       sleep 1  # Brief pause between deployments
@@ -200,7 +217,7 @@ for vp in vps:
     for (( i=0; i<vp_count; i++ )); do
       [ "${started[$i]}" = "1" ] && continue
       if deps_done "$session" "${deps_list[$i]}" "${vp_specs[@]}"; then
-        tmux send-keys -t "=${session}:0.${i}" "${launch_cmds[$i]}" Enter
+        type_command "=${session}:0.${i}" "${launch_cmds[$i]}"
         started[$i]=1
         log "  Deployed to pane ${i}: ${vp_specs[$i]%:*} (its depends_on are done)"
       else

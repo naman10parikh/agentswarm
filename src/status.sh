@@ -23,7 +23,8 @@ check_pane_done() {
   # The role is matched as plain text, so its regex characters are escaped (the same rule as isDoneSignal in vp.ts).
   local escaped
   escaped=$(printf '%s' "$role" | sed 's/[[\\.*^$+?(){|]/\\&/g')
-  local pattern="^[^A-Za-z0-9]*${escaped}: DONE[.!]*[[:space:]]*\$"
+  # In a UTF-8 locale [:alnum:] is the letters and digits of every alphabet.
+  local pattern="^[^[:alnum:]]*${escaped}: DONE[.!]?[[:space:]]*\$"
 
   # A role seen done stays done, as in ceo.ts: its line may scroll away before the next poll. Kept in AS_DONE_<pane>.
   local done_var="AS_DONE_${pane}"

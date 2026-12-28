@@ -61,6 +61,13 @@ export function readRuns(
     .trim()
     .split("\n")
     .filter(Boolean)
-    .map((l) => JSON.parse(l) as RunLogEntry)
+    .flatMap((l) => {
+      try {
+        return [JSON.parse(l) as RunLogEntry];
+      } catch {
+        // Intentionally silent: a line cut off by a crash or a full disk must not hide the others.
+        return [];
+      }
+    })
     .slice(-limit);
 }

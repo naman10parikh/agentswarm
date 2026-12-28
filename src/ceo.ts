@@ -324,6 +324,11 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+/** The number after --limit, or the usual one when that is no number above 0. */
+function limitFrom(given: string, usual: number): number {
+  return Math.max(0, parseInt(given, 10)) || usual;
+}
+
 function formatElapsed(ms: number): string {
   const secs = Math.floor(ms / 1000);
   const m = Math.floor(secs / 60);
@@ -470,7 +475,7 @@ program
   .option("--limit <n>", "Max results", "5")
   .action((queryParts: string[], opts: { limit: string }) => {
     const query = queryParts.join(" ");
-    const hits = searchMemory(query, parseInt(opts.limit, 10) || 5);
+    const hits = searchMemory(query, limitFrom(opts.limit, 5));
     console.log();
     console.log(`${chalk.cyan.bold("memory-search")} ${chalk.dim(`"${query}"`)}`);
     console.log(chalk.dim("─".repeat(55)));
@@ -494,7 +499,7 @@ program
   .description("Show the recent run-log audit trail (logs/runs.jsonl)")
   .option("--limit <n>", "Max entries", "20")
   .action((opts: { limit: string }) => {
-    const runs = readRuns(parseInt(opts.limit, 10) || 20);
+    const runs = readRuns(limitFrom(opts.limit, 20));
     console.log();
     console.log(chalk.cyan.bold("agentswarm run-log"));
     console.log(chalk.dim("─".repeat(55)));
