@@ -101,9 +101,11 @@ for vp in vps:
     use_agentgrid=true
   fi
 
-  # Kill an existing session, but only a swarm's: every run writes a status file. Any other session is the person's own.
-  if tmux has-session -t "=$session" 2>/dev/null && [ ! -e "/tmp/agentswarm-${session}-status.json" ]; then
-    err "A tmux session named \"${session}\" is open, and no swarm's status file belongs to it. Nothing was deployed. Give swarm.session another name, or close that session with: agentswarm-sh stop ${session}"
+  # Kill an existing session, but only one that this swarm file opened. Any other is the person's own, or another swarm's.
+  local owner
+  owner="$(cd "$(dirname "$config_file")" && pwd)/$(basename "$config_file")"
+  if tmux has-session -t "=$session" 2>/dev/null && [ "$(tmux display-message -p -t "=${session}:" '#{@agentswarm}' 2>/dev/null)" != "$owner" ]; then
+    err "A tmux session named \"${session}\" is open, and this swarm file did not open it. Nothing was deployed. Give swarm.session another name, or close that session with: agentswarm-sh stop ${session}"
     exit 1
   fi
   tmux kill-session -t "=$session" 2>/dev/null || true
@@ -113,6 +115,8 @@ for vp in vps:
   # Create tmux session with pane 0 (CEO)
   log "Creating tmux session: ${session}"
   tmux new-session -d -s "$session" -x 200 -y 50
+  # The mark lives and dies with the session, so a later session with the same name never carries it.
+  tmux set-option -t "$session" @agentswarm "$owner" 2>/dev/null || true
   # Address the window and panes from 0, whatever the user's tmux.conf says (agentgrid's installer sets 1).
   tmux set-option -t "$session" base-index 0 2>/dev/null || true
   tmux move-window -r -t "$session" 2>/dev/null || true

@@ -21,6 +21,7 @@ case "$1" in
     touch "$AS_CREATED"
     if [ -e "$AS_STATUS" ]; then touch "$AS_STALE"; fi ;;
   capture-pane) echo "Only: DONE" ;;
+  display-message) case "$*" in *@agentswarm*) echo "$AS_OWNER" ;; esac ;;
 esac
 exit 0
 `,
@@ -57,6 +58,7 @@ function expectOldStatusRemoved(command: string, args: string[]): void {
       PATH: `${dir}:${process.env.PATH}`,
       PYTHONPATH: dir,
       AS_STATUS: statusFile,
+      AS_OWNER: config,
       AS_CREATED: join(dir, "created"),
       AS_STALE: join(dir, "stale"),
     },

@@ -26,8 +26,9 @@ lines = sys.stdin.buffer.read().decode('utf-8', 'replace').split('\n')
 signal = role + ': DONE'
 def letters(text): return ''.join(c for c in text if c.isalnum())
 # A long prompt is wrapped, so its own signal can stand alone on a line. Such a line has the prompt's words above it.
-parts = prompt.split(signal)
-asked = [letters(signal.join(parts[:n]))[-40:] for n in range(1, len(parts))]
+mark = letters(signal)
+parts = letters(prompt).split(mark)
+asked = [mark.join(parts[:n])[-40:] for n in range(1, len(parts))]
 for i, line in enumerate(lines):
     text = line.strip()
     if text[-1:] in ('.', '!'): text = text[:-1]

@@ -2,7 +2,8 @@
 
 import { Command } from "commander";
 import chalk from "chalk";
-import { existsSync, writeFileSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { writeFileSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
 import { loadSwarmConfig } from "./loader.js";
 import { recordRun, readRuns } from "./run-log.js";
 import { searchMemory } from "./memory-search.js";
@@ -11,6 +12,7 @@ import {
   hasTmux,
   sessionExists,
   sessionId,
+  sessionOwner,
   killSession,
   createSession,
   splitPane,
@@ -64,11 +66,11 @@ async function deploy(configPath: string, dryRun: boolean): Promise<void> {
     process.exit(1);
   }
 
-  // Kill existing session, but only a swarm's: every run writes a status file. Any other session is the person's own.
+  // Kill an existing session, but only one that this swarm file opened. Any other is the person's own, or another swarm's.
   if (sessionExists(swarm.session)) {
-    if (!existsSync(`/tmp/agentswarm-${swarm.session}-status.json`)) {
+    if (sessionOwner(swarm.session) !== resolve(configPath)) {
       throw new Error(
-        `A tmux session named "${swarm.session}" is open, and no swarm's status file belongs to it. Nothing was deployed. Give swarm.session another name, or close that session with: agentswarm stop ${swarm.session}`,
+        `A tmux session named "${swarm.session}" is open, and this swarm file did not open it. Nothing was deployed. Give swarm.session another name, or close that session with: agentswarm stop ${swarm.session}`,
       );
     }
     log(`Killing existing session: ${swarm.session}`);
@@ -80,7 +82,7 @@ async function deploy(configPath: string, dryRun: boolean): Promise<void> {
 
   // Create session
   log(`Creating tmux session: ${chalk.green(swarm.session)}`);
-  createSession(swarm.session);
+  createSession(swarm.session, resolve(configPath));
   // The tmux helpers swallow errors, and tmux renames a session whose name holds a . or a :, so look before deploying.
   if (!sessionExists(swarm.session)) {
     throw new Error(

@@ -18,7 +18,7 @@ afterAll(() => {
 // A stand-in tmux: no real session is opened and no agent starts.
 const FAKE_TMUX = `#!/bin/sh
 case "$1" in
-  display-message) cat "$FAKE/id" ;;
+  display-message) case "$*" in *@agentswarm*) echo "$FAKE/swarm.yaml" ;; *) cat "$FAKE/id" ;; esac ;;
   capture-pane) cat "$FAKE/pane" ;;
   send-keys) printf '%s\\n' "$*" >> "$FAKE/sent" ;;
 esac

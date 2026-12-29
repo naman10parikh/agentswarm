@@ -40,8 +40,15 @@ export function killSession(session: string): void {
   run(`tmux kill-session -t "=${session}" 2>/dev/null`);
 }
 
-export function createSession(session: string, width = 220, height = 55): void {
+/** The swarm file that opened this session, as createSession marked it. "" for a session that no swarm opened. */
+export function sessionOwner(session: string): string {
+  return run(`tmux display-message -p -t "=${session}:" '#{@agentswarm}' 2>/dev/null`);
+}
+
+export function createSession(session: string, owner: string, width = 220, height = 55): void {
   run(`tmux new-session -d -s "${session}" -x ${width} -y ${height}`);
+  // The mark lives and dies with the session, so a later session with the same name never carries it.
+  run(`tmux set-option -t "${session}" @agentswarm ${shellQuote(owner)}`);
   // The swarm addresses its window and panes from index 0. A user's tmux.conf may start them at 1 (agentgrid's
   // installer does), so number this session from 0 whatever the global setting.
   run(`tmux set-option -t "${session}" base-index 0`);
