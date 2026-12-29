@@ -100,6 +100,8 @@ it("a prompt that holds its own signal marks nothing done, however the pane wrap
     const input = JSON.stringify({ role, prompt, pane });
     if (isDoneSignal(pane, role)) alone++;
     expect(isDoneSignal(pane, role, prompt), input).toBe(false);
+    // A | block in the swarm file keeps its line breaks, also inside the signal. The pane shows a space there.
+    expect(isDoneSignal(pane, role, prompt.replaceAll(" ", "\n")), input).toBe(false);
     const answer = pick(["", "\n\n⏺ All of it is written.\n", "\n✻ Working…"]) + `\n⏺ ${role}: DONE\n\n> `;
     // With only a few letters left above the answer, it can look like the prompt's last line: not done is the safe reading.
     if (pane.startsWith(first) || pane.replace(/[^\p{L}\p{N}]/gu, "").length >= 40) {

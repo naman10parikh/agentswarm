@@ -39,11 +39,13 @@ export function vpLaunchCommand(prompt: string, model?: string): string {
 export function isDoneSignal(output: string, role: string, prompt = ""): boolean {
   const signal = `${role}: DONE`;
   const letters = (text: string): string => text.replace(/[^\p{L}\p{N}]/gu, "");
-  // What the prompt says before each mention of the signal: its last 40 letters.
-  const asked = prompt
-    .split(signal)
+  // What the prompt says before each mention of the signal: its last 40 letters. Only letters count, because the pane shows
+  // a space where the swarm file breaks the line, also inside the signal.
+  const mark = letters(signal);
+  const asked = letters(prompt)
+    .split(mark)
     .slice(0, -1)
-    .map((_, i, parts) => letters(parts.slice(0, i + 1).join(signal)).slice(-40))
+    .map((_, i, parts) => parts.slice(0, i + 1).join(mark).slice(-40))
     .filter(Boolean);
   const lines = output.split("\n");
   return lines.some((line, i) => {

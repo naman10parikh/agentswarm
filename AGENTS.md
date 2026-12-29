@@ -82,7 +82,7 @@ Gotchas:
 - Never test with a real `agentswarm run`: it starts real agents in the person's own tmux. `pnpm eval` runs every swarm
   on a private server with stand-in agents.
 - Never let a run close a tmux session that no swarm opened. A run closes an old session of the same name only when
-  that session's status file exists.
+  the same swarm file opened it: the session carries that path as its tmux option `@agentswarm`.
 - Never commit a key, a home path or a run log (`logs/`, `.claude/audit.jsonl`).
 - Never merge a change that fails `pnpm test` or `pnpm eval`.
 

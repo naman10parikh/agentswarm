@@ -52,7 +52,7 @@ afterAll(() => {
 
 describe("splitPane", () => {
   it("makes one pane per VP for a swarm of 12", () => {
-    createSession("swarm-split");
+    createSession("swarm-split", "swarm.yaml");
     // The same loop as deploy() in src/ceo.ts.
     for (let i = 1; i < 12; i++) {
       expect(splitPane("swarm-split", i % 2 === 0 ? "v" : "h")).toBe(i);
