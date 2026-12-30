@@ -144,8 +144,8 @@ cmd_status() {
     echo -e "${CYAN}${BOLD}agentswarm status${NC} — session: ${session}"
     echo ""
     python3 -c "
-import json
-with open('$status_file') as f: data = json.load(f)
+import json, sys
+with open(sys.argv[1]) as f: data = json.load(f)  # passed as an argument, so a quote in the name is never read as Python
 print(f\"  Timestamp: {data['timestamp']}\")
 print()
 for vp in data['vps']:
@@ -154,7 +154,7 @@ for vp in data['vps']:
     print(f\"  \033[0;{color}m{icon}\033[0m  {vp['role']:<20s} {vp['status'].upper():<8s} pane {vp['pane']}\")
 done_count = sum(1 for v in data['vps'] if v['status'] == 'done')
 print(f\"\n  Progress: {done_count}/{len(data['vps'])} VPs complete\")
-"
+" "$status_file"
   else
     echo -e "${YELLOW}No status file found. The swarm may still be starting.${NC}"
     echo ""
