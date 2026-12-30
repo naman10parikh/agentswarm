@@ -17,6 +17,7 @@
 - `agentswarm-sh run` now waits on `depends_on`: a VP starts once every role it names is done, and shows as PENDING
   until then. Its status now reads the pane each VP runs in, so it sees each finish line.
 - `agentswarm-sh validate` rejects a `depends_on` that names no role, as `agentswarm validate` does.
+- `agentswarm-sh status` works for a swarm whose name holds an apostrophe, and never reads a name as code.
 
 ### Added
 
