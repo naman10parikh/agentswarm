@@ -22,7 +22,7 @@ when a goal splits into parts with a clear order: research before writing, writi
 | `agentswarm status <session>` | each role's status, from `/tmp/agentswarm-<session>-status.json` |
 | `agentswarm stop <session>` | end the swarm's tmux session |
 | `agentswarm list` | running tmux sessions whose name starts with `swarm`; a swarm with another session name is not shown |
-| `agentswarm memory-search "<query>"` | BM25 search over this repository's memory and docs |
+| `agentswarm memory-search "<query>"` | BM25 search over `memory/`, `brain/` and the main top-level docs |
 | `agentswarm log` | the append-only run log, one line per command (`logs/runs.jsonl`) |
 | `agentswarm sandbox-run <swarm.yaml>` | validate an untrusted config inside an E2B microVM (needs `E2B_API_KEY`) |
 | `agentswarm --help` · `agentswarm --version` | help and version |
@@ -107,7 +107,7 @@ src/                  # PRODUCT source — the CLI itself
   memory-search.ts    #   BM25 index over memory/, brain/ and the top-level docs
   run-log.ts          #   append-only run log (logs/runs.jsonl)
   sandbox.ts          #   E2B microVM validation for untrusted configs
-  types.ts            #   shared TS types (SwarmConfig, VP, CeoConfig, status enums)
+  types.ts            #   shared TS types (SwarmConfig, VpConfig, VpStatus, VpState, SwarmState)
   cli.sh              #   Bash CLI entrypoint (bin `agentswarm-sh`)
   orchestrate.sh      #   Bash deploy loop — creates session, injects prompts, polls
   parse-yaml.sh       #   Bash YAML reader (python3 + PyYAML shim)
@@ -115,8 +115,8 @@ src/                  # PRODUCT source — the CLI itself
 dist/                 # Compiled JS (tsc output; gitignored, rebuilt by `pnpm build` and by `prepare`)
 examples/             # Sample swarm.yaml configs (content-swarm, oss-pipeline)
 test/                 # Vitest unit and integration tests
-eval/                 # Evals: surfaces.py (every surface the docs promise), golden.sh (real swarms, pass^3)
-scripts/              # improve.mjs (one turn of the improvement loop) + inherited harness scripts
+eval/                 # Evals: surfaces.py (the surface files exist and parse; it runs no command), golden.sh (real swarms, pass^3)
+scripts/              # improve.mjs (one turn of the improvement loop) + memory-search.sh (inherited)
 skills/               # agentswarm's own skills (author-swarm, run-swarm, debug-swarm)
 hooks/                # the plugin's hooks (swarm-guard.mjs, hooks.json)
 identity/             # Agent identity: SOUL.md, BRAND.md, HEARTBEAT.md, MEMORY.md
@@ -141,7 +141,7 @@ The **product** is `src/` (+ `examples/`, `test/`, `install.sh`). Everything und
 
 ```
 CEO (the `agentswarm run` process)  ──reads──▶  swarm.yaml
-   │                         (swarm settings · ceo prompt+model · vps[])
+   │                         (swarm settings · vps[]; `ceo:` is required, but no agent gets it)
    │  deploys VP prompts → one pane per VP in window 0 (one Claude Code per pane)
    │  polls every poll_interval seconds:
    │     • a line in the pane's tail is exactly "{Role}: DONE"  → status: done
@@ -155,7 +155,7 @@ CEO (the `agentswarm run` process)  ──reads──▶  swarm.yaml
 ### swarm.yaml is the contract
 
 `swarm:` (name, session, poll_interval, max_runtime, idle_timeout) · `ceo:` (prompt, model,
-context files) · `vps[]:` (role, pane, prompt, model, workdir, depends_on, outputs). Full schema
+context files) · `vps[]:` (role, prompt, model, depends_on; `workdir`, `pane` and `outputs` have no effect yet). Full schema
 and an annotated example live in `README.md` and `examples/`.
 
 ### Invariants every agent working here must preserve
